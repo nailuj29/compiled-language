@@ -19,6 +19,7 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
     PrattParser::new()
         .op(Op::infix(plus, Left) | Op::infix(minus, Left))
         .op(Op::infix(star, Left) | Op::infix(slash, Left))
+        .op(Op::prefix(unary_minus))
 });
 
 #[derive(Parser)]
@@ -29,6 +30,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
     PRATT_PARSER
         .map_primary(|primary| match primary.as_rule() {
             Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
+            Rule::expr => parse_expr(primary.into_inner()),
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
@@ -40,6 +42,10 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 rule => unreachable!("Expr::parse expected infix op, found {:?}", rule),
             };
             Expr::BinOp(Box::new(lhs), op, Box::new(rhs))
+        })
+        .map_prefix(|op, rhs| match op.as_rule() {
+            Rule::unary_minus => Expr::UnaryNegate(Box::new(rhs)),
+            rule => unreachable!("Expr::parse expected prefix op, found {:?}", rule),
         })
         .parse(pairs)
 }
@@ -61,7 +67,7 @@ mod test {
     use super::*;
 
     #[test]
-    fn test_simple_expr() {
+    fn test_expr_simple() {
         let parsed = parse("2 + 2 * 10").unwrap();
         let expected = Expr::BinOp(
             Box::new(Expr::IntLiteral(2)),
@@ -72,6 +78,34 @@ mod test {
                 Box::new(Expr::IntLiteral(10)),
             )),
         );
+
+        assert_eq!(parsed[0], expected);
+    }
+
+    #[test]
+    fn test_expr_parens() {
+        let parsed = parse("(2 + 2) * 10").unwrap();
+        let expected = Expr::BinOp(
+            Box::new(Expr::BinOp(
+                Box::new(Expr::IntLiteral(2)),
+                BinOp::Add,
+                Box::new(Expr::IntLiteral(2)),
+            )),
+            BinOp::Mul,
+            Box::new(Expr::IntLiteral(10)),
+        );
+
+        assert_eq!(parsed[0], expected);
+    }
+
+    #[test]
+    fn test_expr_negate() {
+        let parsed = parse("-(2 + 2)").unwrap();
+        let expected = Expr::UnaryNegate(Box::new(Expr::BinOp(
+            Box::new(Expr::IntLiteral(2)),
+            BinOp::Add,
+            Box::new(Expr::IntLiteral(2)),
+        )));
 
         assert_eq!(parsed[0], expected);
     }

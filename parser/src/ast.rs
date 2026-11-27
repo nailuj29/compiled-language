@@ -2,6 +2,7 @@
 pub enum Expr {
     IntLiteral(i64),
     BinOp(Box<Expr>, BinOp, Box<Expr>),
+    UnaryNegate(Box<Expr>),
 }
 
 #[derive(Eq, PartialEq, Debug)]

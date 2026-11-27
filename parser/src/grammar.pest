@@ -1,8 +1,10 @@
 WHITESPACE = _{ "\n" | "\t" | " " | "\r" }
 
-expr = { int_literal ~ (op ~ int_literal)* }
+expr = { atom ~ (op ~ atom)* }
 
-bin_expr = { expr ~ op ~ expr }
+atom = _{ unary_minus? ~ primary }
+
+primary = _{ int_literal | "(" ~ expr ~ ")" }
 
 int_literal = @{ ASCII_DIGIT+ }
 
@@ -11,6 +13,7 @@ op = _{ plus | minus | star | slash }
 plus = { "+" }
 
 minus = { "-" }
+unary_minus = { "-" }
 
 star = { "*" }
 
