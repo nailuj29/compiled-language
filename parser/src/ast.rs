@@ -12,3 +12,13 @@ pub enum BinOp {
     Mul,
     Div,
 }
+
+#[derive(Eq, PartialEq, Debug)]
+pub enum Stmt {
+    ExprStmt(Expr),
+    FunctionDecl {
+        name: String,
+        args: Vec<String>,
+        body: Vec<Stmt>,
+    },
+}

@@ -3,12 +3,12 @@ use std::sync::LazyLock;
 use pest::{
     Parser,
     error::Error,
-    iterators::Pairs,
+    iterators::{Pair, Pairs},
     pratt_parser::{Assoc, Op, PrattParser},
 };
 use pest_derive::Parser;
 
-use crate::ast::{BinOp, Expr};
+use crate::ast::{BinOp, Expr, Stmt};
 
 mod ast;
 
@@ -50,13 +50,45 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         .parse(pairs)
 }
 
-pub fn parse(source: &str) -> Result<Vec<Expr>, Error<Rule>> {
+fn parse_stmt(pair: Pair<Rule>) -> Stmt {
+    match pair.as_rule() {
+        Rule::expr_stmt => Stmt::ExprStmt(parse_expr(pair.into_inner())),
+        rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
+    }
+}
+
+fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
+    let name = pairs.next().unwrap().as_str().to_owned();
+
+    let args_parsed = pairs.next().unwrap();
+    let mut args = vec![];
+    for arg in args_parsed.into_inner() {
+        args.push(arg.as_str().to_owned());
+    }
+
+    let body_parsed = pairs.next().unwrap();
+    let mut body = vec![];
+    for stmt in body_parsed.into_inner() {
+        body.push(parse_stmt(stmt));
+    }
+
+    Stmt::FunctionDecl { name, args, body }
+}
+
+fn parse_decl(pair: Pair<Rule>) -> Stmt {
+    match pair.as_rule() {
+        Rule::func_decl => parse_func_decl(pair.into_inner()),
+        rule => unreachable!("Stmt::parse expected declaration, found {:?}", rule),
+    }
+}
+
+pub fn parse(source: &str) -> Result<Vec<Stmt>, Error<Rule>> {
     let pairs = LanguageParser::parse(Rule::program, source)?;
 
     let mut result = vec![];
 
     for pair in pairs {
-        result.push(parse_expr(pair.into_inner()));
+        result.push(parse_decl(pair));
     }
 
     Ok(result)
@@ -66,9 +98,15 @@ pub fn parse(source: &str) -> Result<Vec<Expr>, Error<Rule>> {
 mod test {
     use super::*;
 
+    fn parse_src_expr(source: &str) -> Result<Expr, Error<Rule>> {
+        let mut pairs = LanguageParser::parse(Rule::expr, source)?;
+
+        Ok(parse_expr(pairs.next().unwrap().into_inner()))
+    }
+
     #[test]
     fn test_expr_simple() {
-        let parsed = parse("2 + 2 * 10").unwrap();
+        let parsed = parse_src_expr("2 + 2 * 10").unwrap();
         let expected = Expr::BinOp(
             Box::new(Expr::IntLiteral(2)),
             BinOp::Add,
@@ -79,12 +117,12 @@ mod test {
             )),
         );
 
-        assert_eq!(parsed[0], expected);
+        assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_parens() {
-        let parsed = parse("(2 + 2) * 10").unwrap();
+        let parsed = parse_src_expr("(2 + 2) * 10").unwrap();
         let expected = Expr::BinOp(
             Box::new(Expr::BinOp(
                 Box::new(Expr::IntLiteral(2)),
@@ -95,18 +133,80 @@ mod test {
             Box::new(Expr::IntLiteral(10)),
         );
 
-        assert_eq!(parsed[0], expected);
+        assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_negate() {
-        let parsed = parse("-(2 + 2)").unwrap();
+        let parsed = parse_src_expr("-(2 + 2)").unwrap();
         let expected = Expr::UnaryNegate(Box::new(Expr::BinOp(
             Box::new(Expr::IntLiteral(2)),
             BinOp::Add,
             Box::new(Expr::IntLiteral(2)),
         )));
 
-        assert_eq!(parsed[0], expected);
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_func_decl() {
+        let parsed = parse(
+            r#"func test(a, b)
+            2 + 2
+            4 + 4"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "test".to_owned(),
+            args: vec!["a".to_owned(), "b".to_owned()],
+            body: vec![
+                Stmt::ExprStmt(Expr::BinOp(
+                    Box::new(Expr::IntLiteral(2)),
+                    BinOp::Add,
+                    Box::new(Expr::IntLiteral(2)),
+                )),
+                Stmt::ExprStmt(Expr::BinOp(
+                    Box::new(Expr::IntLiteral(4)),
+                    BinOp::Add,
+                    Box::new(Expr::IntLiteral(4)),
+                )),
+            ],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_multiple_func_decl() {
+        let parsed = parse(
+            r#"func test(a, b)
+            2 + 2
+
+func test2(a, b, c)
+    4 + 4"#,
+        )
+        .unwrap();
+        let expected = vec![
+            Stmt::FunctionDecl {
+                name: "test".to_owned(),
+                args: vec!["a".to_owned(), "b".to_owned()],
+                body: vec![Stmt::ExprStmt(Expr::BinOp(
+                    Box::new(Expr::IntLiteral(2)),
+                    BinOp::Add,
+                    Box::new(Expr::IntLiteral(2)),
+                ))],
+            },
+            Stmt::FunctionDecl {
+                name: "test2".to_owned(),
+                args: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+                body: vec![Stmt::ExprStmt(Expr::BinOp(
+                    Box::new(Expr::IntLiteral(4)),
+                    BinOp::Add,
+                    Box::new(Expr::IntLiteral(4)),
+                ))],
+            },
+        ];
+
+        assert_eq!(parsed, expected);
     }
 }

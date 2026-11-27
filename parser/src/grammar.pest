@@ -1,4 +1,4 @@
-WHITESPACE = _{ "\n" | "\t" | " " | "\r" }
+WHITESPACE = _{ " " | "\t" }
 
 expr = { atom ~ (op ~ atom)* }
 
@@ -8,15 +8,32 @@ primary = _{ int_literal | "(" ~ expr ~ ")" }
 
 int_literal = @{ ASCII_DIGIT+ }
 
+block = ${
+    (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ PUSH(" "+ | "\t"+) ~ !(" " | "\t") ~ stmt ~
+    ((WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ stmt)*
+    ~ DROP
+}
+
+name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
+
+arglist = { name ~ ("," ~ name)* }
+
+decl = _{ func_decl }
+
+func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ block }
+
+stmt = _{ expr_stmt }
+
+expr_stmt = !{ expr }
+
 op = _{ plus | minus | star | slash }
 
 plus = { "+" }
-
 minus = { "-" }
 unary_minus = { "-" }
-
 star = { "*" }
-
 slash = { "/" }
+keyword = _{ func ~ !(ASCII_ALPHANUMERIC | "_") }
+func = _{ "func" }
 
-program = _{ expr* }
+program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* }
