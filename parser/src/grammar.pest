@@ -1,0 +1,19 @@
+WHITESPACE = _{ "\n" | "\t" | " " | "\r" }
+
+expr = { int_literal ~ (op ~ int_literal)* }
+
+bin_expr = { expr ~ op ~ expr }
+
+int_literal = @{ ASCII_DIGIT+ }
+
+op = _{ plus | minus | star | slash }
+
+plus = { "+" }
+
+minus = { "-" }
+
+star = { "*" }
+
+slash = { "/" }
+
+program = _{ expr* }
