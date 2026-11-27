@@ -31,6 +31,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         .map_primary(|primary| match primary.as_rule() {
             Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
             Rule::expr => parse_expr(primary.into_inner()),
+            Rule::name => Expr::Name(primary.as_str().to_owned()),
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
@@ -131,6 +132,22 @@ mod test {
             )),
             BinOp::Mul,
             Box::new(Expr::IntLiteral(10)),
+        );
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_expr_names() {
+        let parsed = parse_src_expr("a + b * c").unwrap();
+        let expected = Expr::BinOp(
+            Box::new(Expr::Name("a".to_owned())),
+            BinOp::Add,
+            Box::new(Expr::BinOp(
+                Box::new(Expr::Name("b".to_owned())),
+                BinOp::Mul,
+                Box::new(Expr::Name("c".to_owned())),
+            )),
         );
 
         assert_eq!(parsed, expected);

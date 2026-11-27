@@ -4,7 +4,7 @@ expr = { atom ~ (op ~ atom)* }
 
 atom = _{ unary_minus? ~ primary }
 
-primary = _{ int_literal | "(" ~ expr ~ ")" }
+primary = _{ int_literal | "(" ~ expr ~ ")" | name }
 
 int_literal = @{ ASCII_DIGIT+ }
 

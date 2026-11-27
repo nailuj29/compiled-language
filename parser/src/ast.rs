@@ -1,11 +1,12 @@
-#[derive(Eq, PartialEq, Debug)]
+#[derive(Eq, PartialEq, Debug, Clone)]
 pub enum Expr {
     IntLiteral(i64),
     BinOp(Box<Expr>, BinOp, Box<Expr>),
     UnaryNegate(Box<Expr>),
+    Name(String),
 }
 
-#[derive(Eq, PartialEq, Debug)]
+#[derive(Eq, PartialEq, Debug, Clone)]
 pub enum BinOp {
     Add,
     Sub,
@@ -13,7 +14,7 @@ pub enum BinOp {
     Div,
 }
 
-#[derive(Eq, PartialEq, Debug)]
+#[derive(Eq, PartialEq, Debug, Clone)]
 pub enum Stmt {
     ExprStmt(Expr),
     FunctionDecl {
