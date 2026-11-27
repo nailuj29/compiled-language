@@ -1,14 +1,18 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+use std::sync::LazyLock;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+use pest::{
+    Parser,
+    pratt_parser::{Assoc, PrattParser},
+};
+use pest_derive::Parser;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
+    use Assoc::*;
+    use Rule::*;
+
+    PrattParser::new()
+});
+
+#[derive(Parser)]
+#[grammar = "grammar.pest"]
+struct LanguageParser;
