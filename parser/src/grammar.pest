@@ -15,12 +15,13 @@ block = ${
 }
 
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
+type = @{ int | name }
 
-arglist = { name ~ ("," ~ name)* }
+arglist = { name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)* }
 
 decl = _{ func_decl }
 
-func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ block }
+func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
 
 stmt = _{ expr_stmt | return_stmt }
 
@@ -34,8 +35,9 @@ minus = { "-" }
 unary_minus = { "-" }
 star = { "*" }
 slash = { "/" }
-keyword = _{ (func | return) ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return | int) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
+int = _{ "int" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* }

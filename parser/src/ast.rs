@@ -35,7 +35,9 @@ pub enum Stmt {
     /// A function declaration
     FunctionDecl {
         name: String,
+        return_type: Option<String>,
         args: Vec<String>,
+        arg_types: Vec<String>,
         body: Vec<Stmt>,
     },
     /// A statement to return an expression from a function

@@ -1,5 +1,6 @@
 use std::sync::LazyLock;
 
+use itertools::Itertools;
 use pest::{
     Parser,
     error::Error,
@@ -72,17 +73,34 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
 
     let args_parsed = pairs.next().unwrap();
     let mut args = vec![];
-    for arg in args_parsed.into_inner() {
+    let mut arg_types = vec![];
+    for (arg, arg_type) in args_parsed.into_inner().tuples() {
         args.push(arg.as_str().to_owned());
+        arg_types.push(arg_type.as_str().to_owned());
     }
 
-    let body_parsed = pairs.next().unwrap();
+    let parsed_ret_type = pairs.next().unwrap();
+
+    let (body_parsed, return_type) = if parsed_ret_type.as_rule() == Rule::r#type {
+        (
+            pairs.next().unwrap(),
+            Some(parsed_ret_type.as_str().to_owned()),
+        )
+    } else {
+        (parsed_ret_type, None)
+    };
     let mut body = vec![];
     for stmt in body_parsed.into_inner() {
         body.push(parse_stmt(stmt));
     }
 
-    Stmt::FunctionDecl { name, args, body }
+    Stmt::FunctionDecl {
+        name,
+        return_type,
+        args,
+        arg_types,
+        body,
+    }
 }
 
 /// Parses a single declaration, taking a [pest::iterators::Pair] emitted by [parse] as an argument.
@@ -180,7 +198,7 @@ mod test {
     #[test]
     fn test_func_decl() {
         let parsed = parse(
-            r#"func test(a, b)
+            r#"func test(a: int, b: int)
             2 + 2
             4 + 4"#,
         )
@@ -188,6 +206,8 @@ mod test {
         let expected = vec![Stmt::FunctionDecl {
             name: "test".to_owned(),
             args: vec!["a".to_owned(), "b".to_owned()],
+            arg_types: vec!["int".to_owned(), "int".to_owned()],
+            return_type: None,
             body: vec![
                 Stmt::ExprStmt(Expr::BinOp(
                     Box::new(Expr::IntLiteral(2)),
@@ -208,17 +228,19 @@ mod test {
     #[test]
     fn test_multiple_func_decl() {
         let parsed = parse(
-            r#"func test(a, b)
+            r#"func test(a: int, b: int)
             2 + 2
 
-func test2(a, b, c)
+func test2(a: int, b: int, c: int) -> int
     4 + 4"#,
         )
         .unwrap();
         let expected = vec![
             Stmt::FunctionDecl {
                 name: "test".to_owned(),
+                return_type: None,
                 args: vec!["a".to_owned(), "b".to_owned()],
+                arg_types: vec!["int".to_owned(), "int".to_owned()],
                 body: vec![Stmt::ExprStmt(Expr::BinOp(
                     Box::new(Expr::IntLiteral(2)),
                     BinOp::Add,
@@ -227,7 +249,9 @@ func test2(a, b, c)
             },
             Stmt::FunctionDecl {
                 name: "test2".to_owned(),
+                return_type: Some("int".to_owned()),
                 args: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+                arg_types: vec!["int".to_owned(), "int".to_owned(), "int".to_owned()],
                 body: vec![Stmt::ExprStmt(Expr::BinOp(
                     Box::new(Expr::IntLiteral(4)),
                     BinOp::Add,
@@ -242,13 +266,15 @@ func test2(a, b, c)
     #[test]
     fn test_return_stmt() {
         let parsed = parse(
-            r#"func add(a, b)
+            r#"func add(a: int, b: int) -> int
             return a + b"#,
         )
         .unwrap();
         let expected = vec![Stmt::FunctionDecl {
             name: "add".to_owned(),
+            return_type: Some("int".to_owned()),
             args: vec!["a".to_owned(), "b".to_owned()],
+            arg_types: vec!["int".to_owned(), "int".to_owned()],
             body: vec![Stmt::ReturnStmt(Expr::BinOp(
                 Box::new(Expr::Name("a".to_owned())),
                 BinOp::Add,
