@@ -37,6 +37,8 @@ impl TypeChecker {
                 for stmt in body {
                     self.check_stmt(stmt)?;
                 }
+
+                self.names.pop_scope();
             }
         }
         Ok(())
