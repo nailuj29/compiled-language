@@ -1,0 +1,88 @@
+use parser::ast::{Expr, Stmt};
+
+use crate::scoping::ScopedMap;
+
+pub struct TypeChecker {
+    functions: ScopedMap<String, Stmt>,
+    names: ScopedMap<String, String>,
+}
+
+impl TypeChecker {
+    pub fn new() -> Self {
+        Self {
+            functions: ScopedMap::new(),
+            names: ScopedMap::new(),
+        }
+    }
+
+    /// Type checks a single statement, returning a unit if type checking succeeds
+    /// TODO: actual error types
+    fn check_stmt(self: &mut Self, stmt: &Stmt) -> Result<(), String> {
+        match stmt {
+            Stmt::ExprStmt(expr) => self.check_expr(expr)?,
+            Stmt::ReturnStmt(expr) => self.check_expr(expr)?,
+            Stmt::FunctionDecl {
+                name,
+                args,
+                arg_types,
+                body,
+                ..
+            } => {
+                self.functions.declare_value(name.clone(), stmt.clone());
+                self.names.push_new_scope();
+                for (arg, arg_type) in args.iter().zip(arg_types) {
+                    self.names.declare_value(arg.clone(), arg_type.clone());
+                }
+
+                for stmt in body {
+                    self.check_stmt(stmt)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Type checks a single statement, returning a unit if type checking succeeds
+    /// TODO: actual error types
+    fn check_expr(self: &mut Self, expr: &Expr) -> Result<(), String> {
+        match expr {
+            Expr::BinOp(lhs, _, rhs) => {
+                self.check_expr(lhs)?;
+                self.check_expr(rhs)?;
+            }
+            Expr::Name(name) => {
+                if let Some(_) = self.names.get_value(name) {
+                    // Nothing to check
+                } else if let Some(_) = self.functions.get_value(name) {
+                    // Nothing to check
+                } else {
+                    Err(format!("Name {} not found.", name).to_string())?
+                }
+            }
+            Expr::UnaryNegate(rhs) => self.check_expr(rhs)?,
+            _ => {}
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use parser::ast::Expr;
+
+    use crate::typechecking::TypeChecker;
+
+    #[test]
+    fn non_declared_names_fail() {
+        let expr = Expr::Name("a".to_string());
+        let mut type_checker = TypeChecker::new();
+        let type_check_result = type_checker.check_expr(&expr);
+
+        if let Err(message) = type_check_result {
+            assert_eq!(message, "Name a not found.".to_string());
+        } else {
+            panic!("Type check succeeded");
+        }
+    }
+}

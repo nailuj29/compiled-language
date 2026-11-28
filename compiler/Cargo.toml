@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 cranelift = { version = "0.138.0", features = ["object"] }
+parser = { path = "../parser" }
