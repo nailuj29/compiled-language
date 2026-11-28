@@ -54,6 +54,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
         Rule::expr_stmt => Stmt::ExprStmt(parse_expr(pair.into_inner())),
+        Rule::return_stmt => Stmt::ReturnStmt(parse_expr(pair.into_inner())),
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
     }
 }
@@ -223,6 +224,26 @@ func test2(a, b, c)
                 ))],
             },
         ];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_return_stmt() {
+        let parsed = parse(
+            r#"func add(a, b)
+            return a + b"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "add".to_owned(),
+            args: vec!["a".to_owned(), "b".to_owned()],
+            body: vec![Stmt::ReturnStmt(Expr::BinOp(
+                Box::new(Expr::Name("a".to_owned())),
+                BinOp::Add,
+                Box::new(Expr::Name("b".to_owned())),
+            ))],
+        }];
 
         assert_eq!(parsed, expected);
     }

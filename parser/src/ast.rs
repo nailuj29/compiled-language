@@ -22,4 +22,5 @@ pub enum Stmt {
         args: Vec<String>,
         body: Vec<Stmt>,
     },
+    ReturnStmt(Expr),
 }

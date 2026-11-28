@@ -22,9 +22,10 @@ decl = _{ func_decl }
 
 func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ block }
 
-stmt = _{ expr_stmt }
+stmt = _{ expr_stmt | return_stmt }
 
 expr_stmt = !{ expr }
+return_stmt = !{ return ~ expr }
 
 op = _{ plus | minus | star | slash }
 
@@ -33,7 +34,8 @@ minus = { "-" }
 unary_minus = { "-" }
 star = { "*" }
 slash = { "/" }
-keyword = _{ func ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
+return = _{ "return" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* }
