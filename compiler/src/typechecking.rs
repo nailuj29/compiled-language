@@ -2,12 +2,12 @@ use parser::ast::{Expr, Stmt};
 
 use crate::scoping::ScopedMap;
 
-pub struct TypeChecker {
-    functions: ScopedMap<String, Stmt>,
-    names: ScopedMap<String, String>,
+pub struct TypeChecker<'a> {
+    functions: ScopedMap<&'a str, Stmt<'a>>,
+    names: ScopedMap<&'a str, &'a str>,
 }
 
-impl TypeChecker {
+impl<'a> TypeChecker<'a> {
     pub fn new() -> Self {
         Self {
             functions: ScopedMap::new(),
@@ -17,7 +17,7 @@ impl TypeChecker {
 
     /// Type checks a single statement, returning a unit if type checking succeeds
     /// TODO: actual error types
-    fn check_stmt(self: &mut Self, stmt: &Stmt) -> Result<(), String> {
+    fn check_stmt(self: &mut Self, stmt: &Stmt<'a>) -> Result<(), String> {
         match stmt {
             Stmt::ExprStmt(expr) => self.check_expr(expr)?,
             Stmt::ReturnStmt(expr) => self.check_expr(expr)?,
@@ -28,10 +28,10 @@ impl TypeChecker {
                 body,
                 ..
             } => {
-                self.functions.declare_value(name.clone(), stmt.clone());
+                self.functions.declare_value(name, stmt.clone());
                 self.names.push_new_scope();
                 for (arg, arg_type) in args.iter().zip(arg_types) {
-                    self.names.declare_value(arg.clone(), arg_type.clone());
+                    self.names.declare_value(arg, arg_type);
                 }
 
                 for stmt in body {
@@ -77,7 +77,7 @@ mod test {
 
     #[test]
     fn non_declared_names_fail() {
-        let expr = Expr::Name("a".to_string());
+        let expr = Expr::Name("a");
         let mut type_checker = TypeChecker::new();
         let type_check_result = type_checker.check_expr(&expr);
 

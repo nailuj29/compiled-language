@@ -36,7 +36,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         .map_primary(|primary| match primary.as_rule() {
             Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
             Rule::expr => parse_expr(primary.into_inner()),
-            Rule::name => Expr::Name(primary.as_str().to_string()),
+            Rule::name => Expr::Name(primary.as_str()),
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
@@ -69,23 +69,20 @@ fn parse_stmt(pair: Pair<Rule>) -> Stmt {
 /// Parses a single function declaration, taking a [pest::iterator::Pairs] extracted by [parse_decl] as an argument.
 /// The containing [pest::iterators::Pair] of this argument must have [Rule::func_decl] as its rule, or this function will panic.
 fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
-    let name = pairs.next().unwrap().as_str().to_string();
+    let name = pairs.next().unwrap().as_str();
 
     let args_parsed = pairs.next().unwrap();
     let mut args = vec![];
     let mut arg_types = vec![];
     for (arg, arg_type) in args_parsed.into_inner().tuples() {
-        args.push(arg.as_str().to_string());
-        arg_types.push(arg_type.as_str().to_string());
+        args.push(arg.as_str());
+        arg_types.push(arg_type.as_str());
     }
 
     let parsed_ret_type = pairs.next().unwrap();
 
     let (body_parsed, return_type) = if parsed_ret_type.as_rule() == Rule::r#type {
-        (
-            pairs.next().unwrap(),
-            Some(parsed_ret_type.as_str().to_string()),
-        )
+        (pairs.next().unwrap(), Some(parsed_ret_type.as_str()))
     } else {
         (parsed_ret_type, None)
     };
@@ -113,7 +110,7 @@ fn parse_decl(pair: Pair<Rule>) -> Stmt {
 
 /// Parses an entire program, returning either a vector of statements (top-level declarations)
 /// or a [pest::error:Error] with information about the parsing error.
-pub fn parse(source: &str) -> Result<Vec<Stmt>, Error<Rule>> {
+pub fn parse<'a>(source: &'a str) -> Result<Vec<Stmt<'a>>, Error<Rule>> {
     let pairs = LanguageParser::parse(Rule::program, source)?;
 
     let mut result = vec![];
@@ -171,12 +168,12 @@ mod test {
     fn test_expr_names() {
         let parsed = parse_src_expr("a + b * c").unwrap();
         let expected = Expr::BinOp(
-            Box::new(Expr::Name("a".to_string())),
+            Box::new(Expr::Name("a")),
             BinOp::Add,
             Box::new(Expr::BinOp(
-                Box::new(Expr::Name("b".to_string())),
+                Box::new(Expr::Name("b")),
                 BinOp::Mul,
-                Box::new(Expr::Name("c".to_string())),
+                Box::new(Expr::Name("c")),
             )),
         );
 
@@ -204,9 +201,9 @@ mod test {
         )
         .unwrap();
         let expected = vec![Stmt::FunctionDecl {
-            name: "test".to_string(),
-            args: vec!["a".to_string(), "b".to_string()],
-            arg_types: vec!["int".to_string(), "int".to_string()],
+            name: "test",
+            args: vec!["a", "b"],
+            arg_types: vec!["int", "int"],
             return_type: None,
             body: vec![
                 Stmt::ExprStmt(Expr::BinOp(
@@ -237,10 +234,10 @@ func test2(a: int, b: int, c: int) -> int
         .unwrap();
         let expected = vec![
             Stmt::FunctionDecl {
-                name: "test".to_string(),
+                name: "test",
                 return_type: None,
-                args: vec!["a".to_string(), "b".to_string()],
-                arg_types: vec!["int".to_string(), "int".to_string()],
+                args: vec!["a", "b"],
+                arg_types: vec!["int", "int"],
                 body: vec![Stmt::ExprStmt(Expr::BinOp(
                     Box::new(Expr::IntLiteral(2)),
                     BinOp::Add,
@@ -248,10 +245,10 @@ func test2(a: int, b: int, c: int) -> int
                 ))],
             },
             Stmt::FunctionDecl {
-                name: "test2".to_string(),
-                return_type: Some("int".to_string()),
-                args: vec!["a".to_string(), "b".to_string(), "c".to_string()],
-                arg_types: vec!["int".to_string(), "int".to_string(), "int".to_string()],
+                name: "test2",
+                return_type: Some("int"),
+                args: vec!["a", "b", "c"],
+                arg_types: vec!["int", "int", "int"],
                 body: vec![Stmt::ExprStmt(Expr::BinOp(
                     Box::new(Expr::IntLiteral(4)),
                     BinOp::Add,
@@ -271,14 +268,14 @@ func test2(a: int, b: int, c: int) -> int
         )
         .unwrap();
         let expected = vec![Stmt::FunctionDecl {
-            name: "add".to_string(),
-            return_type: Some("int".to_string()),
-            args: vec!["a".to_string(), "b".to_string()],
-            arg_types: vec!["int".to_string(), "int".to_string()],
+            name: "add",
+            return_type: Some("int"),
+            args: vec!["a", "b"],
+            arg_types: vec!["int", "int"],
             body: vec![Stmt::ReturnStmt(Expr::BinOp(
-                Box::new(Expr::Name("a".to_string())),
+                Box::new(Expr::Name("a")),
                 BinOp::Add,
-                Box::new(Expr::Name("b".to_string())),
+                Box::new(Expr::Name("b")),
             ))],
         }];
 
