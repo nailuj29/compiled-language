@@ -126,7 +126,7 @@ pub fn parse<'a>(source: &'a str) -> Result<Vec<Stmt<'a>>, Error<Rule>> {
 mod test {
     use super::*;
 
-    fn parse_src_expr(source: &str) -> Result<Expr, Error<Rule>> {
+    fn parse_src_expr(source: &str) -> Result<Expr<'_>, Error<Rule>> {
         let mut pairs = LanguageParser::parse(Rule::expr, source)?;
 
         Ok(parse_expr(pairs.next().unwrap().into_inner()))
