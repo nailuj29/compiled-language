@@ -2,12 +2,12 @@ use parser::ast::{Expr, Stmt};
 
 use crate::scoping::ScopedMap;
 
-pub struct TypeChecker<'a> {
-    functions: ScopedMap<&'a str, Stmt<'a>>,
-    names: ScopedMap<&'a str, &'a str>,
+pub struct TypeChecker<'src> {
+    functions: ScopedMap<&'src str, Stmt<'src>>,
+    names: ScopedMap<&'src str, &'src str>,
 }
 
-impl<'a> TypeChecker<'a> {
+impl<'src> TypeChecker<'src> {
     pub fn new() -> Self {
         Self {
             functions: ScopedMap::new(),
@@ -17,7 +17,7 @@ impl<'a> TypeChecker<'a> {
 
     /// Type checks a single statement, returning a unit if type checking succeeds
     /// TODO: actual error types
-    fn check_stmt(self: &mut Self, stmt: &Stmt<'a>) -> Result<(), String> {
+    fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
         match stmt {
             Stmt::ExprStmt(expr) => self.check_expr(expr)?,
             Stmt::ReturnStmt(expr) => self.check_expr(expr)?,

@@ -110,7 +110,7 @@ fn parse_decl(pair: Pair<Rule>) -> Stmt {
 
 /// Parses an entire program, returning either a vector of statements (top-level declarations)
 /// or a [pest::error::Error] with information about the parsing error.
-pub fn parse<'a>(source: &'a str) -> Result<Vec<Stmt<'a>>, Error<Rule>> {
+pub fn parse<'src>(source: &'src str) -> Result<Vec<Stmt<'src>>, Error<Rule>> {
     let pairs = LanguageParser::parse(Rule::program, source)?;
 
     let mut result = vec![];
