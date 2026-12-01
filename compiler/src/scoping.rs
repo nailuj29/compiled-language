@@ -27,15 +27,18 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
     }
 
     /// Gets a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope.
-    pub fn get_value(&self, name: &K) -> Option<&V> {
-        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+    pub fn get_value(&self, name: K) -> Option<&V> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(&name).clone())
     }
 
     /// Updates a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope.
     /// Returns true if the value was found and updated, false otherwise
-    pub fn put_value(&mut self, name: &K, value: V) -> bool {
+    pub fn put_value(&mut self, name: K, value: V) -> bool {
         for scope in self.scopes.iter_mut().rev() {
-            if let Some(slot) = scope.get_mut(name) {
+            if let Some(slot) = scope.get_mut(&name) {
                 *slot = value;
                 return true;
             }
@@ -47,5 +50,35 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
     /// Declares a new value in the current innermost scope, setting it to the provided value.
     pub fn declare_value(&mut self, name: K, value: V) {
         self.scopes.last_mut().unwrap().insert(name, value);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use crate::scoping::ScopedMap;
+
+    #[test]
+    fn get_and_set_names() {
+        let mut map = ScopedMap::new();
+        map.declare_value("test", 123);
+        assert_eq!(map.get_value("test"), Some(&123));
+
+        assert!(map.put_value("test", 456));
+        assert_eq!(map.get_value("test"), Some(&456));
+    }
+
+    #[test]
+    fn push_and_pop_scopes() {
+        let mut map = ScopedMap::new();
+        map.push_new_scope();
+        map.declare_value("test", 123);
+        assert_eq!(map.get_value("test"), Some(&123));
+
+        assert!(map.put_value("test", 456));
+        assert_eq!(map.get_value("test"), Some(&456));
+
+        map.pop_scope();
+        assert!(!map.put_value("test", 456));
+        assert_eq!(map.get_value("test"), None);
     }
 }
