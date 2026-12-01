@@ -1,4 +1,7 @@
-use parser::ast::{Expr, Stmt};
+use parser::ast::{
+    Expr,
+    Stmt::{self, FunctionDecl},
+};
 
 use crate::scoping::ScopedMap;
 
@@ -15,6 +18,15 @@ impl<'src> TypeChecker<'src> {
         }
     }
 
+    /// Hoists all declared functions, so they can be visible in the global scope.
+    fn hoist_functions(self: &mut Self, program: Vec<Stmt<'src>>) {
+        for decl in program {
+            if let FunctionDecl { name, .. } = decl {
+                self.functions.declare_value(name, decl.clone());
+            }
+        }
+    }
+
     /// Type checks a single statement, returning a unit if type checking succeeds
     /// TODO: actual error types
     fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
@@ -28,7 +40,7 @@ impl<'src> TypeChecker<'src> {
                 body,
                 ..
             } => {
-                self.functions.declare_value(name, stmt.clone());
+                // For now, assume functions have been hoisted
                 self.names.push_new_scope();
                 for (arg, arg_type) in args.iter().zip(arg_types) {
                     self.names.declare_value(arg, arg_type);
