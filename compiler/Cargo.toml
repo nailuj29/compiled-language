@@ -4,5 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-cranelift = { version = "0.138.0", features = ["object"] }
+cranelift = { version = "0.138.0", features = ["object", "native"] }
+cranelift-module = "0.138.0"
+cranelift-native = "0.138.0"
 parser = { path = "../parser" }
