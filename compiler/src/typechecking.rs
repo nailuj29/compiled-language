@@ -29,7 +29,7 @@ impl<'src> TypeChecker<'src> {
 
     /// Type checks a single statement, returning a unit if type checking succeeds
     /// TODO: actual error types
-    fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
+    pub fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
         match stmt {
             Stmt::ExprStmt(expr) => self.check_expr(expr)?,
             Stmt::ReturnStmt(expr) => self.check_expr(expr)?,

@@ -1,9 +1,11 @@
 mod declarations;
 
+use std::{fs::File, io::Write};
+
 use cranelift::{
     codegen::{
         Context,
-        ir::{AbiParam, InstBuilder, Value, types},
+        ir::{AbiParam, InstBuilder, UserFuncName, Value, types},
         settings::{self, Configurable},
     },
     frontend::{FunctionBuilder, FunctionBuilderContext, Variable},
@@ -75,7 +77,7 @@ impl<'src> Compiler<'src> {
                 // TODO: handle this error
                 let func_id = self
                     .module
-                    .declare_function(name, Linkage::Local, &sig)
+                    .declare_function(name, Linkage::Export, &sig)
                     .unwrap();
 
                 let declared_func = DeclaredFunc { id: func_id, sig };
@@ -99,7 +101,9 @@ impl<'src> Compiler<'src> {
                 ..
             } => {
                 self.ctx.clear();
+                self.ctx.func.name = UserFuncName::testcase(name);
                 let declared_func = self.functions.get_value(name).unwrap(); // Will always be declared
+                let func_id = declared_func.id;
                 self.ctx.func.signature = declared_func.sig.clone();
 
                 let builder = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_context);
@@ -134,6 +138,14 @@ impl<'src> Compiler<'src> {
                 for stmt in body {
                     translator.compile_stmt(stmt);
                 }
+
+                translator
+                    .builder
+                    .finalize(translator.module.target_config());
+
+                self.module.define_function(func_id, &mut self.ctx).unwrap();
+
+                println!("{}", self.ctx.func.display());
             }
             _ => unreachable!("Parser should not output top-level non-declarations"),
         }
@@ -147,6 +159,13 @@ impl<'src> Compiler<'src> {
         for decl in &parsed_program {
             self.define(decl);
         }
+    }
+
+    pub fn emit_object(self, path: &str) {
+        let obj = self.module.finish();
+        let bytes = obj.emit().unwrap();
+        let mut file = File::create(path).unwrap();
+        file.write_all(bytes.as_slice()).unwrap();
     }
 }
 
@@ -163,9 +182,17 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
     fn compile_stmt(&mut self, stmt: &Stmt<'src>) {
         match stmt {
             Stmt::ExprStmt(expr) => {
+                let block = self.builder.create_block();
+                self.builder.ins().jump(block, &[]);
+                self.builder.switch_to_block(block);
+                self.builder.seal_block(block);
                 self.compile_expr(expr);
             }
             Stmt::ReturnStmt(expr) => {
+                let block = self.builder.create_block();
+                self.builder.ins().jump(block, &[]);
+                self.builder.switch_to_block(block);
+                self.builder.seal_block(block);
                 let val = self.compile_expr(expr);
                 self.builder.ins().return_(&[val]);
             }

@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 clap = "4.6.9"
 parser = { path = "../parser" }
+compiler = { path = "../compiler" }
