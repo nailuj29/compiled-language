@@ -7,6 +7,7 @@ use parser::ast::{BinOp, Expr, Stmt};
 
 use crate::{codegen::declarations::DeclaredFunc, scoping::ScopedMap};
 
+/// A utility struct to compile a single function, temporarily taking ownership of the Compiler's fields
 pub struct FunctionTranslator<'a, 'src> {
     pub builder: FunctionBuilder<'a>,
     pub module: &'a mut ObjectModule,
@@ -16,6 +17,7 @@ pub struct FunctionTranslator<'a, 'src> {
 }
 
 impl<'a, 'src> FunctionTranslator<'a, 'src> {
+    /// Compiles a single statement
     pub fn compile_stmt(&mut self, stmt: &Stmt<'src>) {
         match stmt {
             Stmt::ExprStmt(expr) => {
@@ -37,6 +39,7 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
         }
     }
 
+    /// Compiles a single expression
     fn compile_expr(&mut self, expr: &Expr<'src>) -> Value {
         match expr {
             Expr::IntLiteral(lit) => self.builder.ins().iconst(types::I64, *lit),

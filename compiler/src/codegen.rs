@@ -20,6 +20,7 @@ use crate::{
     scoping::ScopedMap,
 };
 
+/// Compliles the program provided to it, emitting its results as an object file
 pub struct Compiler<'src> {
     builder_context: FunctionBuilderContext,
     ctx: Context,
@@ -29,6 +30,7 @@ pub struct Compiler<'src> {
 }
 
 impl<'src> Compiler<'src> {
+    /// Creates a new compiler with sensible defaults
     pub fn new() -> Self {
         let mut flag_builder = settings::builder();
         flag_builder.set("use_colocated_libcalls", "false").unwrap();
@@ -52,6 +54,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
+    /// Declares a function, saving its metadata in the self.functions
     fn declare(&mut self, decl: &Stmt<'src>) {
         match decl {
             Stmt::FunctionDecl {
@@ -92,6 +95,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
+    /// Defines a function, emitting its code into the module
     pub fn define(&mut self, decl: &Stmt<'src>) {
         self.variables.push_new_scope();
         self.functions.push_new_scope();
@@ -155,6 +159,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
+    /// Compiles an entire program, and all its functions
     pub fn compile_program(&mut self, parsed_program: Vec<Stmt<'src>>) {
         for decl in &parsed_program {
             self.declare(decl);
@@ -165,6 +170,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
+    /// Emits an object file
     pub fn emit_object(self, path: &str) {
         let obj = self.module.finish();
         let bytes = obj.emit().unwrap();

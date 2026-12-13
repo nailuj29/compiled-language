@@ -5,12 +5,14 @@ use parser::ast::{
 
 use crate::scoping::ScopedMap;
 
+/// A struct to verify the type checking pass
 pub struct TypeChecker<'src> {
     functions: ScopedMap<&'src str, Stmt<'src>>,
     names: ScopedMap<&'src str, &'src str>,
 }
 
 impl<'src> TypeChecker<'src> {
+    /// Creates a new TypeChecker
     pub fn new() -> Self {
         Self {
             functions: ScopedMap::new(),
@@ -18,6 +20,7 @@ impl<'src> TypeChecker<'src> {
         }
     }
 
+    /// Type-checks an entire program
     pub fn check_program(self: &mut Self, program: Vec<Stmt<'src>>) -> Result<(), String> {
         self.hoist_functions(program.clone());
 
