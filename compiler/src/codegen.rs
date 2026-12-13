@@ -1,18 +1,16 @@
-use std::collections::HashMap;
-
 mod declarations;
 
 use cranelift::{
     codegen::{
         Context,
-        ir::{AbiParam, types},
+        ir::{AbiParam, InstBuilder, Value, types},
         settings::{self, Configurable},
     },
     frontend::{FunctionBuilder, FunctionBuilderContext, Variable},
     object::{ObjectBuilder, ObjectModule},
 };
-use cranelift_module::{FuncId, Linkage, Module};
-use parser::{Rule::func, ast::Stmt};
+use cranelift_module::{Linkage, Module};
+use parser::ast::{BinOp, Expr, Stmt};
 
 use crate::{codegen::declarations::DeclaredFunc, scoping::ScopedMap};
 
@@ -48,7 +46,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
-    fn declare(self: &mut Self, decl: &Stmt<'src>) {
+    fn declare(&mut self, decl: &Stmt<'src>) {
         match decl {
             Stmt::FunctionDecl {
                 name,
@@ -88,7 +86,7 @@ impl<'src> Compiler<'src> {
         }
     }
 
-    pub fn define(self: &mut Self, decl: &Stmt<'src>) {
+    pub fn define(&mut self, decl: &Stmt<'src>) {
         self.variables.push_new_scope();
         self.functions.push_new_scope();
 
@@ -104,21 +102,100 @@ impl<'src> Compiler<'src> {
                 let declared_func = self.functions.get_value(name).unwrap(); // Will always be declared
                 self.ctx.func.signature = declared_func.sig.clone();
 
-                self.builder_context = FunctionBuilderContext::new();
-                let mut builder =
-                    FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_context);
+                let builder = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_context);
+                let mut translator = FunctionTranslator {
+                    builder,
+                    module: &mut self.module,
+                    variables: &mut self.variables,
+                    functions: &mut self.functions,
+                };
+
+                let entry = translator.builder.create_block();
+
+                translator
+                    .builder
+                    .append_block_params_for_function_params(entry);
+
+                translator.builder.switch_to_block(entry);
+
+                translator.builder.seal_block(entry);
+
+                for (i, (arg, arg_type)) in args.iter().zip(arg_types).enumerate() {
+                    let val = translator.builder.block_params(entry)[i];
+                    let var = translator.builder.declare_var(match *arg_type {
+                        "int" => types::I64,
+                        _ => unreachable!("Invalid type"),
+                    });
+
+                    translator.builder.def_var(var, val);
+                    translator.variables.declare_value(arg, var);
+                }
+
+                for stmt in body {
+                    translator.compile_stmt(stmt);
+                }
             }
             _ => unreachable!("Parser should not output top-level non-declarations"),
         }
     }
 
-    pub fn compile_program(self: &mut Self, parsed_program: Vec<Stmt<'src>>) {
+    pub fn compile_program(&mut self, parsed_program: Vec<Stmt<'src>>) {
         for decl in &parsed_program {
             self.declare(decl);
         }
 
         for decl in &parsed_program {
             self.define(decl);
+        }
+    }
+}
+
+struct FunctionTranslator<'a, 'src> {
+    builder: FunctionBuilder<'a>,
+    #[allow(dead_code)]
+    module: &'a mut ObjectModule,
+    variables: &'a mut ScopedMap<&'src str, Variable>,
+    #[allow(dead_code)]
+    functions: &'a mut ScopedMap<&'src str, DeclaredFunc>,
+}
+
+impl<'a, 'src> FunctionTranslator<'a, 'src> {
+    fn compile_stmt(&mut self, stmt: &Stmt<'src>) {
+        match stmt {
+            Stmt::ExprStmt(expr) => {
+                self.compile_expr(expr);
+            }
+            Stmt::ReturnStmt(expr) => {
+                let val = self.compile_expr(expr);
+                self.builder.ins().return_(&[val]);
+            }
+            _ => panic!("Not supported in this scope."),
+        }
+    }
+
+    fn compile_expr(&mut self, expr: &Expr<'src>) -> Value {
+        match expr {
+            Expr::IntLiteral(lit) => self.builder.ins().iconst(types::I64, *lit),
+            Expr::BinOp(lhs, op, rhs) => {
+                let lhs_value = self.compile_expr(lhs);
+                let rhs_value = self.compile_expr(rhs);
+
+                match op {
+                    BinOp::Add => self.builder.ins().iadd(lhs_value, rhs_value),
+                    BinOp::Sub => self.builder.ins().isub(lhs_value, rhs_value),
+                    BinOp::Mul => self.builder.ins().imul(lhs_value, rhs_value),
+                    BinOp::Div => self.builder.ins().udiv(lhs_value, rhs_value),
+                }
+            }
+            Expr::UnaryNegate(rhs) => {
+                let rhs_value = self.compile_expr(rhs);
+                self.builder.ins().ineg(rhs_value)
+            }
+            Expr::Name(name) => {
+                // TODO: Error handling
+                let var = self.variables.get_value(name).unwrap();
+                self.builder.use_var(*var)
+            }
         }
     }
 }
