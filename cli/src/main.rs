@@ -8,9 +8,7 @@ fn main() {
 
     let mut tc = TypeChecker::new();
 
-    for stmt in &ast {
-        tc.check_stmt(stmt).unwrap();
-    }
+    tc.check_program(ast.clone()).unwrap();
 
     let mut compiler = Compiler::new();
     compiler.compile_program(ast);

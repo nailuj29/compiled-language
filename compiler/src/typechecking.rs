@@ -18,6 +18,16 @@ impl<'src> TypeChecker<'src> {
         }
     }
 
+    pub fn check_program(self: &mut Self, program: Vec<Stmt<'src>>) -> Result<(), String> {
+        self.hoist_functions(program.clone());
+
+        for stmt in program {
+            self.check_stmt(&stmt)?;
+        }
+
+        Ok(())
+    }
+
     /// Hoists all declared functions, so they can be visible in the global scope.
     fn hoist_functions(self: &mut Self, program: Vec<Stmt<'src>>) {
         for decl in program {
@@ -29,12 +39,11 @@ impl<'src> TypeChecker<'src> {
 
     /// Type checks a single statement, returning a unit if type checking succeeds
     /// TODO: actual error types
-    pub fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
+    fn check_stmt(self: &mut Self, stmt: &Stmt<'src>) -> Result<(), String> {
         match stmt {
             Stmt::ExprStmt(expr) => self.check_expr(expr)?,
             Stmt::ReturnStmt(expr) => self.check_expr(expr)?,
             Stmt::FunctionDecl {
-                name,
                 args,
                 arg_types,
                 body,
