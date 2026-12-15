@@ -17,15 +17,16 @@ block = ${
 }
 
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
-type = @{ int | bool | name }
+type = @{ int | bool } // Custom types not yet allowed
 
 arglist = { name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)* }
 
 decl = _{ func_decl }
 
 func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
+var_decl = { var ~ name ~ (":" ~ type)? ~ "=" ~ expr } // For now, global variables are not allowed
 
-stmt = _{ expr_stmt | return_stmt | if_stmt }
+stmt = _{ expr_stmt | return_stmt | if_stmt | var_decl }
 
 expr_stmt = !{ expr }
 return_stmt = !{ return ~ expr }
@@ -45,7 +46,7 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else | true | false) ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return | int | bool | if | else | true | false | var) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
@@ -54,5 +55,6 @@ if = _{ "if" }
 else = _{ "else" }
 true = _{ "true" }
 false = _{ "false" }
+var = _{ "var" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }
