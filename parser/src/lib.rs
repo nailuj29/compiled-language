@@ -41,6 +41,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
     PRATT_PARSER
         .map_primary(|primary| match primary.as_rule() {
             Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
+            Rule::bool_literal => Expr::BoolLiteral(primary.as_str() == "true"),
             Rule::expr => parse_expr(primary.into_inner()),
             Rule::name => Expr::Name(primary.as_str()),
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
@@ -180,6 +181,14 @@ mod test {
             )),
         );
 
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_expr_boolean() {
+        // TODO: update this after boolean ops have been added
+        let parsed = parse_src_expr("true").unwrap();
+        let expected = Expr::BoolLiteral(true);
         assert_eq!(parsed, expected);
     }
 

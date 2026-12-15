@@ -3,6 +3,8 @@
 pub enum Expr<'src> {
     /// An integer literal.
     IntLiteral(i64),
+    /// A Boolean literal.
+    BoolLiteral(bool),
     /// An arbitrary binary expression.
     /// Can contain any binary operator, validity will be checked by the type checker.
     BinOp(Box<Expr<'src>>, BinOp, Box<Expr<'src>>),

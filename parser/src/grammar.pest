@@ -4,9 +4,11 @@ expr = { atom ~ (op ~ atom)* }
 
 atom = _{ unary_minus? ~ primary }
 
-primary = _{ int_literal | "(" ~ expr ~ ")" | name }
+primary = _{ int_literal | bool_literal | "(" ~ expr ~ ")" | name }
 
 int_literal = @{ ASCII_DIGIT+ }
+
+bool_literal = @{ true | false }
 
 block = ${
     (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ PUSH(" "+ | "\t"+) ~ !(" " | "\t") ~ stmt ~
@@ -43,12 +45,14 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else) ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return | int | bool | if | else | true | false) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
 bool = _{ "bool" }
 if = _{ "if" }
 else = _{ "else" }
+true = _{ "true" }
+false = _{ "false" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }
