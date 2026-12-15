@@ -115,12 +115,12 @@ impl<'src> Compiler<'src> {
                 self.ctx.func.signature = declared_func.sig.clone();
 
                 let builder = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_context);
-                let mut translator = FunctionTranslator {
+                let mut translator = FunctionTranslator::new(
                     builder,
-                    module: &mut self.module,
-                    variables: &mut self.variables,
-                    functions: &mut self.functions,
-                };
+                    &mut self.module,
+                    &mut self.variables,
+                    &mut self.functions,
+                );
 
                 let entry = translator.builder.create_block();
 

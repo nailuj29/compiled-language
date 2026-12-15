@@ -1,5 +1,5 @@
 use cranelift::{
-    codegen::ir::{InstBuilder, Value, types},
+    codegen::ir::{InstBuilder, Value, condcodes::IntCC, types},
     frontend::{FunctionBuilder, Variable},
     object::ObjectModule,
 };
@@ -14,26 +14,87 @@ pub struct FunctionTranslator<'a, 'src> {
     pub variables: &'a mut ScopedMap<&'src str, Variable>,
     #[allow(dead_code)]
     pub functions: &'a mut ScopedMap<&'src str, DeclaredFunc>,
+    has_terminator: bool,
 }
 
 impl<'a, 'src> FunctionTranslator<'a, 'src> {
+    pub fn new(
+        builder: FunctionBuilder<'a>,
+        module: &'a mut ObjectModule,
+        variables: &'a mut ScopedMap<&'src str, Variable>,
+        functions: &'a mut ScopedMap<&'src str, DeclaredFunc>,
+    ) -> Self {
+        Self {
+            builder,
+            module,
+            variables,
+            functions,
+            has_terminator: false,
+        }
+    }
+
     /// Compiles a single statement
     pub fn compile_stmt(&mut self, stmt: &Stmt<'src>) {
+        if self.has_terminator {
+            return;
+        };
         match stmt {
-            Stmt::ExprStmt(expr) => {
+            Stmt::Expr(expr) => {
                 let block = self.builder.create_block();
                 self.builder.ins().jump(block, &[]);
                 self.builder.switch_to_block(block);
                 self.builder.seal_block(block);
                 self.compile_expr(expr);
             }
-            Stmt::ReturnStmt(expr) => {
+            Stmt::Return(expr) => {
+                self.has_terminator = true;
                 let block = self.builder.create_block();
                 self.builder.ins().jump(block, &[]);
                 self.builder.switch_to_block(block);
                 self.builder.seal_block(block);
                 let val = self.compile_expr(expr);
                 self.builder.ins().return_(&[val]);
+            }
+            Stmt::If { cond, then, else_ } => {
+                let comp_block = self.builder.create_block();
+                let then_block = self.builder.create_block();
+                let else_block = self.builder.create_block();
+                let end_block = self.builder.create_block();
+                self.builder.ins().jump(comp_block, &[]);
+                self.builder.switch_to_block(comp_block);
+                self.builder.seal_block(comp_block);
+
+                let cond_value = self.compile_expr(cond);
+                self.builder
+                    .ins()
+                    .brif(cond_value, then_block, &[], else_block, &[]);
+
+                self.builder.switch_to_block(then_block);
+                self.builder.seal_block(then_block);
+                for stmt in then {
+                    self.compile_stmt(stmt);
+                }
+
+                if !self.has_terminator {
+                    self.builder.ins().jump(end_block, &[]);
+                } else {
+                    self.has_terminator = false;
+                }
+
+                self.builder.switch_to_block(else_block);
+                self.builder.seal_block(else_block);
+                for stmt in else_ {
+                    self.compile_stmt(stmt);
+                }
+
+                if !self.has_terminator {
+                    self.builder.ins().jump(end_block, &[]);
+                } else {
+                    self.has_terminator = false;
+                }
+
+                self.builder.switch_to_block(end_block);
+                self.builder.seal_block(end_block);
             }
             _ => panic!("Not supported in this scope."),
         }
@@ -52,6 +113,31 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                     BinOp::Sub => self.builder.ins().isub(lhs_value, rhs_value),
                     BinOp::Mul => self.builder.ins().imul(lhs_value, rhs_value),
                     BinOp::Div => self.builder.ins().udiv(lhs_value, rhs_value),
+                    BinOp::Eq => self.builder.ins().icmp(IntCC::Equal, lhs_value, rhs_value),
+                    BinOp::Ne => self
+                        .builder
+                        .ins()
+                        .icmp(IntCC::NotEqual, lhs_value, rhs_value),
+                    BinOp::Lt => {
+                        self.builder
+                            .ins()
+                            .icmp(IntCC::SignedLessThan, lhs_value, rhs_value)
+                    }
+                    BinOp::Le => {
+                        self.builder
+                            .ins()
+                            .icmp(IntCC::SignedLessThanOrEqual, lhs_value, rhs_value)
+                    }
+                    BinOp::Gt => {
+                        self.builder
+                            .ins()
+                            .icmp(IntCC::SignedGreaterThan, lhs_value, rhs_value)
+                    }
+                    BinOp::Ge => self.builder.ins().icmp(
+                        IntCC::SignedGreaterThanOrEqual,
+                        lhs_value,
+                        rhs_value,
+                    ),
                 }
             }
             Expr::UnaryNegate(rhs) => {
@@ -63,6 +149,10 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 let var = self.variables.get_value(name).unwrap();
                 self.builder.use_var(*var)
             }
+            Expr::BoolLiteral(val) => self
+                .builder
+                .ins()
+                .iconst(types::I8, if *val { 1 } else { 0 }),
         }
     }
 }

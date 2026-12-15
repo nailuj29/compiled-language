@@ -1,8 +1,11 @@
 use compiler::{Compiler, TypeChecker};
 
 fn main() {
-    let code = r#"func add(a: int, b: int) -> int
-    return a + b"#;
+    let code = r#"func max(a: int, b: int) -> int
+    if a > b
+        return a
+    else
+        return b"#;
 
     let ast = parser::parse(code).unwrap();
 
@@ -12,5 +15,4 @@ fn main() {
 
     let mut compiler = Compiler::new();
     compiler.compile_program(ast);
-    compiler.emit_object("add.o");
 }
