@@ -36,6 +36,7 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
 
     /// Updates a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope.
     /// Returns true if the value was found and updated, false otherwise
+    #[allow(dead_code)]
     pub fn put_value(&mut self, name: K, value: V) -> bool {
         for scope in self.scopes.iter_mut().rev() {
             if let Some(slot) = scope.get_mut(&name) {
