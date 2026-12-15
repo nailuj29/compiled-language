@@ -19,14 +19,14 @@ block = ${
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
 type = @{ int | bool } // Custom types not yet allowed
 
-arglist = { name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)* }
+arglist = { (name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)*)? }
 
 decl = _{ func_decl }
 
 func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
-var_decl = { var ~ name ~ (":" ~ type)? ~ "=" ~ expr } // For now, global variables are not allowed
+var_decl = !{ var ~ name ~ (":" ~ type)? ~ "=" ~ expr } // For now, global variables are not allowed
 
-stmt = _{ expr_stmt | return_stmt | if_stmt | var_decl }
+stmt = _{ return_stmt | if_stmt | var_decl | expr_stmt }
 
 expr_stmt = !{ expr }
 return_stmt = !{ return ~ expr }

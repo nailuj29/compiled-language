@@ -88,6 +88,27 @@ fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
     Stmt::If { cond, then, else_ }
 }
 
+fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
+    let name = pairs.next().unwrap().as_str();
+
+    let type_or_init = pairs.next().unwrap();
+
+    let (type_, initializer) = if type_or_init.as_rule() == Rule::r#type {
+        (
+            Some(type_or_init.as_str()),
+            parse_expr(pairs.next().unwrap().into_inner()),
+        )
+    } else {
+        (None, parse_expr(type_or_init.into_inner()))
+    };
+
+    Stmt::VarDecl {
+        name,
+        type_,
+        initializer,
+    }
+}
+
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.
 /// Will panic if called when a statement has not been parsed in the argument.
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
@@ -95,6 +116,7 @@ fn parse_stmt(pair: Pair<Rule>) -> Stmt {
         Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
         Rule::return_stmt => Stmt::Return(parse_expr(pair.into_inner())),
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
+        Rule::var_decl => parse_var_decl(pair.into_inner()),
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
     }
 }
@@ -133,7 +155,7 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
     }
 }
 
-/// Parses a single declaration, taking a [pest::iterators::Pair] emitted by [parse] as an argument.
+/// Parses a single top-level declaration, taking a [pest::iterators::Pair] emitted by [parse] as an argument.
 fn parse_decl(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
         Rule::func_decl => parse_func_decl(pair.into_inner()),
@@ -261,6 +283,32 @@ mod test {
                     Box::new(Expr::IntLiteral(4)),
                 )),
             ],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_var_decl() {
+        let parsed = parse(
+            r#"func test()
+            var four: int = 2 + 2"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "test",
+            args: vec![],
+            arg_types: vec![],
+            return_type: None,
+            body: vec![Stmt::VarDecl {
+                name: "four",
+                type_: Some("int"),
+                initializer: Expr::BinOp(
+                    Box::new(Expr::IntLiteral(2)),
+                    BinOp::Add,
+                    Box::new(Expr::IntLiteral(2)),
+                ),
+            }],
         }];
 
         assert_eq!(parsed, expected);

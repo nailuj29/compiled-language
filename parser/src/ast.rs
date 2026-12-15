@@ -54,6 +54,11 @@ pub enum Stmt<'src> {
         arg_types: Vec<&'src str>,
         body: Vec<Stmt<'src>>,
     },
+    VarDecl {
+        name: &'src str,
+        type_: Option<&'src str>,
+        initializer: Expr<'src>,
+    },
     /// A statement to return an expression from a function
     Return(Expr<'src>),
     /// A conditional statement
