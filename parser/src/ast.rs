@@ -24,6 +24,18 @@ pub enum BinOp {
     Mul,
     /// Division
     Div,
+    /// Less than or equal
+    Le,
+    /// Less than
+    Lt,
+    /// Greater than or equal
+    Ge,
+    /// Greater than
+    Gt,
+    /// Equal to
+    Eq,
+    /// Not equal to
+    Ne,
 }
 
 /// An AST node representing a single parsed statement or declaration.
@@ -31,7 +43,7 @@ pub enum BinOp {
 #[derive(Eq, PartialEq, Debug, Clone)]
 pub enum Stmt<'src> {
     /// A statement containing a single expression
-    ExprStmt(Expr<'src>),
+    Expr(Expr<'src>),
     /// A function declaration
     FunctionDecl {
         name: &'src str,
@@ -41,5 +53,11 @@ pub enum Stmt<'src> {
         body: Vec<Stmt<'src>>,
     },
     /// A statement to return an expression from a function
-    ReturnStmt(Expr<'src>),
+    Return(Expr<'src>),
+    /// A conditional statement
+    If {
+        cond: Expr<'src>,
+        then: Vec<Stmt<'src>>,
+        else_: Vec<Stmt<'src>>,
+    },
 }

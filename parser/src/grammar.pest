@@ -15,7 +15,7 @@ block = ${
 }
 
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
-type = @{ int | name }
+type = @{ int | bool | name }
 
 arglist = { name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)* }
 
@@ -28,20 +28,27 @@ stmt = _{ expr_stmt | return_stmt | if_stmt }
 expr_stmt = !{ expr }
 return_stmt = !{ return ~ expr }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
-else_clause = !{ else ~ block }
+else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
-op = _{ plus | minus | star | slash }
+op = _{ plus | minus | star | slash | gt | lt | ge | le | eq | ne }
 
 plus = { "+" }
 minus = { "-" }
 unary_minus = { "-" }
 star = { "*" }
 slash = { "/" }
-keyword = _{ (func | return | int | if | else) ~ !(ASCII_ALPHANUMERIC | "_") }
+gt = { ">" }
+lt = { "<" }
+ge = @{ ">=" }
+le = @{ "<=" }
+eq = @{ "==" }
+ne = @{ "!=" }
+keyword = _{ (func | return | int | bool | if | else) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
+bool = _{ "bool" }
 if = _{ "if" }
 else = _{ "else" }
 
-program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* }
+program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }

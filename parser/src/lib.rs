@@ -19,6 +19,12 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
     use Rule::*;
 
     PrattParser::new()
+        .op(Op::infix(lt, Left)
+            | Op::infix(le, Left)
+            | Op::infix(gt, Left)
+            | Op::infix(ge, Left)
+            | Op::infix(eq, Left)
+            | Op::infix(ne, Left))
         .op(Op::infix(plus, Left) | Op::infix(minus, Left))
         .op(Op::infix(star, Left) | Op::infix(slash, Left))
         .op(Op::prefix(unary_minus))
@@ -45,6 +51,12 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 Rule::minus => BinOp::Sub,
                 Rule::star => BinOp::Mul,
                 Rule::slash => BinOp::Div,
+                Rule::lt => BinOp::Lt,
+                Rule::le => BinOp::Le,
+                Rule::gt => BinOp::Gt,
+                Rule::ge => BinOp::Ge,
+                Rule::eq => BinOp::Eq,
+                Rule::ne => BinOp::Ne,
                 rule => unreachable!("Expr::parse expected infix op, found {:?}", rule),
             };
             Expr::BinOp(Box::new(lhs), op, Box::new(rhs))
@@ -56,12 +68,32 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         .parse(pairs)
 }
 
+fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
+    let cond = parse_expr(pairs.next().unwrap().into_inner());
+    let mut then = vec![];
+    let parsed_if_body = pairs.next().unwrap();
+    println!("{:#?}", parsed_if_body.clone().into_inner());
+    for stmt in parsed_if_body.into_inner() {
+        then.push(parse_stmt(stmt));
+    }
+
+    let mut else_ = vec![];
+    if let Some(parsed_else_body) = pairs.next() {
+        for stmt in parsed_else_body.into_inner().next().unwrap().into_inner() {
+            else_.push(parse_stmt(stmt));
+        }
+    }
+
+    Stmt::If { cond, then, else_ }
+}
+
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.
 /// Will panic if called when a statement has not been parsed in the argument.
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
-        Rule::expr_stmt => Stmt::ExprStmt(parse_expr(pair.into_inner())),
-        Rule::return_stmt => Stmt::ReturnStmt(parse_expr(pair.into_inner())),
+        Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
+        Rule::return_stmt => Stmt::Return(parse_expr(pair.into_inner())),
+        Rule::if_stmt => parse_if_stmt(pair.into_inner()),
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
     }
 }
@@ -116,6 +148,9 @@ pub fn parse<'src>(source: &'src str) -> Result<Vec<Stmt<'src>>, Error<Rule>> {
     let mut result = vec![];
 
     for pair in pairs {
+        if pair.as_rule() == Rule::EOI {
+            break;
+        }
         result.push(parse_decl(pair));
     }
 
@@ -206,12 +241,12 @@ mod test {
             arg_types: vec!["int", "int"],
             return_type: None,
             body: vec![
-                Stmt::ExprStmt(Expr::BinOp(
+                Stmt::Expr(Expr::BinOp(
                     Box::new(Expr::IntLiteral(2)),
                     BinOp::Add,
                     Box::new(Expr::IntLiteral(2)),
                 )),
-                Stmt::ExprStmt(Expr::BinOp(
+                Stmt::Expr(Expr::BinOp(
                     Box::new(Expr::IntLiteral(4)),
                     BinOp::Add,
                     Box::new(Expr::IntLiteral(4)),
@@ -238,7 +273,7 @@ func test2(a: int, b: int, c: int) -> int
                 return_type: None,
                 args: vec!["a", "b"],
                 arg_types: vec!["int", "int"],
-                body: vec![Stmt::ExprStmt(Expr::BinOp(
+                body: vec![Stmt::Expr(Expr::BinOp(
                     Box::new(Expr::IntLiteral(2)),
                     BinOp::Add,
                     Box::new(Expr::IntLiteral(2)),
@@ -249,7 +284,7 @@ func test2(a: int, b: int, c: int) -> int
                 return_type: Some("int"),
                 args: vec!["a", "b", "c"],
                 arg_types: vec!["int", "int", "int"],
-                body: vec![Stmt::ExprStmt(Expr::BinOp(
+                body: vec![Stmt::Expr(Expr::BinOp(
                     Box::new(Expr::IntLiteral(4)),
                     BinOp::Add,
                     Box::new(Expr::IntLiteral(4)),
@@ -272,11 +307,40 @@ func test2(a: int, b: int, c: int) -> int
             return_type: Some("int"),
             args: vec!["a", "b"],
             arg_types: vec!["int", "int"],
-            body: vec![Stmt::ReturnStmt(Expr::BinOp(
+            body: vec![Stmt::Return(Expr::BinOp(
                 Box::new(Expr::Name("a")),
                 BinOp::Add,
                 Box::new(Expr::Name("b")),
             ))],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_if_stmt() {
+        let parsed = parse(
+            r#"func max(a: int, b: int) -> int
+            if a > b
+                return a
+            else
+                return b"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "max",
+            return_type: Some("int"),
+            args: vec!["a", "b"],
+            arg_types: vec!["int", "int"],
+            body: vec![Stmt::If {
+                cond: Expr::BinOp(
+                    Box::new(Expr::Name("a")),
+                    BinOp::Gt,
+                    Box::new(Expr::Name("b")),
+                ),
+                then: vec![Stmt::Return(Expr::Name("a"))],
+                else_: vec![Stmt::Return(Expr::Name("b"))],
+            }],
         }];
 
         assert_eq!(parsed, expected);
