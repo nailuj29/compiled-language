@@ -73,7 +73,7 @@ fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
     let cond = parse_expr(pairs.next().unwrap().into_inner());
     let mut then = vec![];
     let parsed_if_body = pairs.next().unwrap();
-    println!("{:#?}", parsed_if_body.clone().into_inner());
+
     for stmt in parsed_if_body.into_inner() {
         then.push(parse_stmt(stmt));
     }
