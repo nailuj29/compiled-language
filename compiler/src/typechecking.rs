@@ -120,6 +120,25 @@ impl<'src> TypeChecker<'src> {
                 }
                 self.names.pop_scope();
             }
+            Stmt::VarDecl {
+                name,
+                type_,
+                initializer,
+            } => {
+                let actual_type = self.check_expr(initializer)?;
+                let expected_type: Option<Type> = type_.map(|parsed_type| parsed_type.into());
+
+                if let Some(expected) = expected_type
+                    && expected != actual_type
+                {
+                    return Err(format!(
+                        "Variable type declaration incorrect. Expected {:?}, got {:?}",
+                        expected, actual_type
+                    ));
+                }
+
+                self.names.declare_value(name, actual_type);
+            }
         }
         Ok(())
     }
@@ -222,6 +241,26 @@ mod test {
             assert_eq!(
                 message,
                 "If statement condition must be a boolean. Got Int.".to_string()
+            );
+        } else {
+            panic!("Type check succeeded");
+        }
+    }
+
+    #[test]
+    fn var_must_have_correct_type() {
+        let stmt = Stmt::VarDecl {
+            name: "test",
+            type_: Some("bool"),
+            initializer: Expr::IntLiteral(0),
+        };
+        let mut type_chcker = TypeChecker::new();
+        let type_check_result = type_chcker.check_stmt(&stmt);
+
+        if let Err(message) = type_check_result {
+            assert_eq!(
+                message,
+                "Variable type declaration incorrect. Expected Bool, got Int".to_string()
             );
         } else {
             panic!("Type check succeeded");
