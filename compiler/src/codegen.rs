@@ -69,6 +69,9 @@ impl<'src> Compiler<'src> {
                         "int" => {
                             sig.params.push(AbiParam::new(types::I64));
                         }
+                        "bool" => {
+                            sig.params.push(AbiParam::new(types::I8));
+                        }
                         _ => unreachable!("Compiler cannot emit types that don't exist"),
                     }
                 }
@@ -76,6 +79,9 @@ impl<'src> Compiler<'src> {
                 match return_type {
                     Some("int") => {
                         sig.returns.push(AbiParam::new(types::I64));
+                    }
+                    Some("bool") => {
+                        sig.returns.push(AbiParam::new(types::I8));
                     }
                     None => (),
                     _ => unreachable!("Compiler cannot emit types that don't exist"),
@@ -136,6 +142,7 @@ impl<'src> Compiler<'src> {
                     let val = translator.builder.block_params(entry)[i];
                     let var = translator.builder.declare_var(match *arg_type {
                         "int" => types::I64,
+                        "bool" => types::I8,
                         _ => unreachable!("Invalid type"),
                     });
 
