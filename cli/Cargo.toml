@@ -4,6 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-clap = "4.6.9"
+clap = { version = "4.6.9", features = ["derive"] }
 parser = { path = "../parser" }
 compiler = { path = "../compiler" }

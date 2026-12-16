@@ -160,7 +160,11 @@ impl<'src> Compiler<'src> {
 
                 self.module.define_function(func_id, &mut self.ctx).unwrap();
 
-                println!("{}", self.ctx.func.display());
+                #[cfg(debug_assertions)]
+                println!(
+                    "GENERATED CLIF:\n\n{}\n==========\n\n",
+                    self.ctx.func.display()
+                );
             }
             _ => unreachable!("Parser should not output top-level non-declarations"),
         }
