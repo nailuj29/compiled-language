@@ -96,6 +96,21 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 self.builder.switch_to_block(end_block);
                 self.builder.seal_block(end_block);
             }
+            Stmt::VarDecl {
+                name,
+                type_,
+                initializer,
+            } => {
+                let typ = match type_ {
+                    Some("int") => types::I64,
+                    Some("bool") => types::I8,
+                    _ => unreachable!("Parser should not emit unknown tyypes"),
+                };
+
+                let var = self.builder.declare_var(typ);
+                let val = self.compile_expr(initializer);
+                self.builder.def_var(var, val);
+            }
             _ => panic!("Not supported in this scope."),
         }
     }
