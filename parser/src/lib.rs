@@ -9,11 +9,7 @@ use pest::{
 };
 use pest_derive::Parser;
 
-use crate::ast::{
-    BinOp,
-    Expr::{self, Name},
-    Stmt,
-};
+use crate::ast::{BinOp, Expr, Stmt};
 
 pub mod ast;
 
@@ -53,7 +49,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         })
         .map_infix(|lhs, op, rhs| {
             if op.as_rule() == Rule::assign {
-                if let Name(var) = lhs {
+                if let Expr::Name(var) = lhs {
                     return Expr::Assignment(var, Box::new(rhs));
                 }
             }
@@ -79,6 +75,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
         .parse(pairs)
 }
 
+/// Parses an if statement, returning a [Stmt::If]
 fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
     let cond = parse_expr(pairs.next().unwrap().into_inner());
     let mut then = vec![];
@@ -98,6 +95,7 @@ fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
     Stmt::If { cond, then, else_ }
 }
 
+/// Parses a variable declaration, returning a [Stmt::VarDecl]
 fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
     let name = pairs.next().unwrap().as_str();
 

@@ -18,6 +18,7 @@ pub struct FunctionTranslator<'a, 'src> {
 }
 
 impl<'a, 'src> FunctionTranslator<'a, 'src> {
+    /// Creates a new FunctionTranslator
     pub fn new(
         builder: FunctionBuilder<'a>,
         module: &'a mut ObjectModule,
@@ -161,10 +162,10 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 self.builder.ins().ineg(rhs_value)
             }
             Expr::Name(name) => {
-                // TODO: Error handling
                 let var = self.variables.get_value(name).unwrap();
                 self.builder.use_var(*var)
             }
+            // A boolean simply maps to a cranelift 1 or 0 (i8) but is not a number in the code
             Expr::BoolLiteral(val) => self
                 .builder
                 .ins()
