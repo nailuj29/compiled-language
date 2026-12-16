@@ -1,5 +1,3 @@
-use std::any::Any;
-
 use cranelift::{
     codegen::ir::{InstBuilder, Value, condcodes::IntCC, types},
     frontend::{FunctionBuilder, Variable},
@@ -116,6 +114,34 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 let var = self.builder.declare_var(typ);
                 self.builder.def_var(var, val);
                 self.variables.declare_value(name, var);
+            }
+            Stmt::While { cond, body } => {
+                let comp_block = self.builder.create_block();
+                let body_block = self.builder.create_block();
+                let end_block = self.builder.create_block();
+                self.builder.ins().jump(comp_block, &[]);
+                self.builder.switch_to_block(comp_block);
+
+                let cond_value = self.compile_expr(cond);
+                self.builder
+                    .ins()
+                    .brif(cond_value, body_block, &[], end_block, &[]);
+
+                self.builder.switch_to_block(body_block);
+                self.builder.seal_block(body_block);
+                for stmt in body {
+                    self.compile_stmt(stmt);
+                }
+
+                if !self.has_terminator {
+                    self.builder.ins().jump(comp_block, &[]);
+                    self.builder.seal_block(comp_block);
+                } else {
+                    self.has_terminator = false;
+                }
+
+                self.builder.switch_to_block(end_block);
+                self.builder.seal_block(end_block);
             }
             _ => panic!("Not supported in this scope."),
         }

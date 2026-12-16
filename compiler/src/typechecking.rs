@@ -139,6 +139,21 @@ impl<'src> TypeChecker<'src> {
 
                 self.names.declare_value(name, actual_type);
             }
+            Stmt::While { cond, body } => {
+                let cond_type = self.check_expr(cond)?;
+                if cond_type != Type::Bool {
+                    return Err(format!(
+                        "While loop condition must be a boolean. Got {:?}.",
+                        cond_type
+                    ));
+                }
+
+                self.names.push_new_scope();
+                for stmt in body {
+                    self.check_stmt(stmt)?;
+                }
+                self.names.pop_scope();
+            }
         }
         Ok(())
     }
@@ -256,6 +271,26 @@ mod test {
             assert_eq!(
                 message,
                 "If statement condition must be a boolean. Got Int.".to_string()
+            );
+        } else {
+            panic!("Type check succeeded");
+        }
+    }
+
+    #[test]
+    fn while_must_have_boolean() {
+        let stmt = Stmt::While {
+            cond: Expr::IntLiteral(0),
+            body: vec![], // Bodies don't matter here; we only care about the condition
+        };
+
+        let mut type_checker = TypeChecker::new();
+        let type_check_result = type_checker.check_stmt(&stmt);
+
+        if let Err(message) = type_check_result {
+            assert_eq!(
+                message,
+                "While loop condition must be a boolean. Got Int.".to_string()
             );
         } else {
             panic!("Type check succeeded");
