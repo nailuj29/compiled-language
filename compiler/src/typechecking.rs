@@ -203,6 +203,21 @@ impl<'src> TypeChecker<'src> {
             }
             Expr::IntLiteral(_) => Ok(Type::Int),
             Expr::BoolLiteral(_) => Ok(Type::Bool),
+            Expr::Assignment(name, rhs) => {
+                let typ = self.check_expr(rhs)?;
+                if let Some(expected) = self.names.get_value(name) {
+                    if *expected != typ {
+                        return Err(format!(
+                            "Variable type incorrect. Expected {:?}, got {:?}",
+                            expected, typ
+                        ));
+                    }
+                } else {
+                    return Err(format!("Unknown variable {name}"));
+                }
+
+                Ok(typ)
+            }
         }
     }
 }

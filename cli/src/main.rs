@@ -2,10 +2,12 @@ use compiler::{Compiler, TypeChecker};
 
 fn main() {
     let code = r#"func max(a: int, b: int) -> int
+    var ret: int = 0
     if a > b
-        return a
+        ret = a
     else
-        return b"#;
+        ret = b
+    return ret"#;
 
     let ast = parser::parse(code).unwrap();
 
