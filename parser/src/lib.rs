@@ -181,6 +181,7 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
 fn parse_decl(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
         Rule::func_decl => parse_func_decl(pair.into_inner()),
+        Rule::var_decl => parse_var_decl(pair.into_inner()),
         rule => unreachable!("Stmt::parse expected declaration, found {:?}", rule),
     }
 }

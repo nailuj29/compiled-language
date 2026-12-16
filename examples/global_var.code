@@ -1,0 +1,7 @@
+var global: int = 0
+
+func setGlobal(val: int)
+    global = val
+
+func getGlobal() -> int
+    return global

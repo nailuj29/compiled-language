@@ -1,20 +1,27 @@
+use std::collections::HashMap;
+
 use cranelift::{
-    codegen::ir::{InstBuilder, Value, condcodes::IntCC, types},
-    frontend::{FunctionBuilder, Variable},
+    codegen::ir::{GlobalValue, InstBuilder, MemFlagsData, Value, condcodes::IntCC, types},
+    frontend::FunctionBuilder,
     object::ObjectModule,
 };
+use cranelift_module::{DataId, Module};
 use parser::ast::{BinOp, Expr, Stmt};
 
-use crate::{codegen::declarations::DeclaredFunc, scoping::ScopedMap};
+use crate::{
+    codegen::declarations::{DeclaredFunc, DeclaredVariable},
+    scoping::ScopedMap,
+};
 
 /// A utility struct to compile a single function, temporarily taking ownership of the Compiler's fields
 pub struct FunctionTranslator<'a, 'src> {
     pub builder: FunctionBuilder<'a>,
     pub module: &'a mut ObjectModule,
-    pub variables: &'a mut ScopedMap<&'src str, Variable>,
+    pub variables: &'a mut ScopedMap<&'src str, DeclaredVariable>,
     #[allow(dead_code)]
     pub functions: &'a mut ScopedMap<&'src str, DeclaredFunc>,
     has_terminator: bool,
+    declared_data_ids: HashMap<DataId, GlobalValue>,
 }
 
 impl<'a, 'src> FunctionTranslator<'a, 'src> {
@@ -22,7 +29,7 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
     pub fn new(
         builder: FunctionBuilder<'a>,
         module: &'a mut ObjectModule,
-        variables: &'a mut ScopedMap<&'src str, Variable>,
+        variables: &'a mut ScopedMap<&'src str, DeclaredVariable>,
         functions: &'a mut ScopedMap<&'src str, DeclaredFunc>,
     ) -> Self {
         Self {
@@ -31,6 +38,7 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
             variables,
             functions,
             has_terminator: false,
+            declared_data_ids: HashMap::new(),
         }
     }
 
@@ -105,7 +113,8 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
 
                 let var = self.builder.declare_var(typ);
                 self.builder.def_var(var, val);
-                self.variables.declare_value(name, var);
+                self.variables
+                    .declare_value(name, DeclaredVariable::Local(var));
             }
             Stmt::While { cond, body } => {
                 let cond_block = self.builder.create_block();
@@ -185,7 +194,25 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
             }
             Expr::Name(name) => {
                 let var = self.variables.get_value(name).unwrap();
-                self.builder.use_var(*var)
+                match var {
+                    DeclaredVariable::Local(var) => self.builder.use_var(*var),
+                    DeclaredVariable::Global(data_id, type_) => {
+                        let gv = if !self.declared_data_ids.contains_key(data_id) {
+                            let new_gv = self
+                                .module
+                                .declare_data_in_func(*data_id, self.builder.func);
+                            self.declared_data_ids.insert(*data_id, new_gv);
+                            new_gv
+                        } else {
+                            *self.declared_data_ids.get(data_id).unwrap()
+                        };
+                        let ptr_type = self.module.target_config().pointer_type();
+                        let addr = self.builder.ins().symbol_value(ptr_type, gv);
+                        self.builder
+                            .ins()
+                            .load(*type_, MemFlagsData::trusted(), addr, 0)
+                    }
+                }
             }
             // A boolean simply maps to a cranelift 1 or 0 (i8) but is not a number in the code
             Expr::BoolLiteral(val) => self
@@ -195,7 +222,26 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
             Expr::Assignment(name, val) => {
                 let compiled_val = self.compile_expr(val);
                 let var = self.variables.get_value(name).unwrap();
-                self.builder.def_var(*var, compiled_val);
+                match var {
+                    DeclaredVariable::Local(var) => self.builder.def_var(*var, compiled_val),
+                    DeclaredVariable::Global(data_id, _) => {
+                        let gv = if !self.declared_data_ids.contains_key(data_id) {
+                            let new_gv = self
+                                .module
+                                .declare_data_in_func(*data_id, self.builder.func);
+                            self.declared_data_ids.insert(*data_id, new_gv);
+                            new_gv
+                        } else {
+                            *self.declared_data_ids.get(data_id).unwrap()
+                        };
+
+                        let ptr_type = self.module.target_config().pointer_type();
+                        let addr = self.builder.ins().symbol_value(ptr_type, gv);
+                        self.builder
+                            .ins()
+                            .store(MemFlagsData::trusted(), compiled_val, addr, 0);
+                    }
+                }
                 compiled_val
             }
         }
