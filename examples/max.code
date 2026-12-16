@@ -5,7 +5,7 @@ func max(a: int, b: int) -> int
         return b
 
 func min(a: int, b: int) -> int
-    var retVal: int = a
+    var retVal = a
     if a > b
         retVal = b
 

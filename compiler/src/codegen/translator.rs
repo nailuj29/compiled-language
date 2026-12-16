@@ -1,3 +1,5 @@
+use std::any::Any;
+
 use cranelift::{
     codegen::ir::{InstBuilder, Value, condcodes::IntCC, types},
     frontend::{FunctionBuilder, Variable},
@@ -102,14 +104,16 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 type_,
                 initializer,
             } => {
+                let val = self.compile_expr(initializer);
+
                 let typ = match type_ {
                     Some("int") => types::I64,
                     Some("bool") => types::I8,
+                    None => self.builder.func.dfg.value_type(val), // TODO: Type-checker outputs a fully-typed AST
                     _ => unreachable!("Parser should not emit unknown tyypes"),
                 };
 
                 let var = self.builder.declare_var(typ);
-                let val = self.compile_expr(initializer);
                 self.builder.def_var(var, val);
                 self.variables.declare_value(name, var);
             }
