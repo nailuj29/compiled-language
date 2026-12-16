@@ -110,6 +110,7 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 let var = self.builder.declare_var(typ);
                 let val = self.compile_expr(initializer);
                 self.builder.def_var(var, val);
+                self.variables.declare_value(name, var);
             }
             _ => panic!("Not supported in this scope."),
         }
@@ -168,6 +169,12 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 .builder
                 .ins()
                 .iconst(types::I8, if *val { 1 } else { 0 }),
+            Expr::Assignment(name, val) => {
+                let compiled_val = self.compile_expr(val);
+                let var = self.variables.get_value(name).unwrap();
+                self.builder.def_var(*var, compiled_val);
+                compiled_val
+            }
         }
     }
 }

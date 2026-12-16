@@ -17,4 +17,5 @@ fn main() {
 
     let mut compiler = Compiler::new();
     compiler.compile_program(ast);
+    compiler.emit_object("max.o");
 }
