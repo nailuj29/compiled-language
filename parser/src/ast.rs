@@ -61,8 +61,8 @@ pub enum Stmt<'src> {
         type_: Option<&'src str>,
         initializer: Expr<'src>,
     },
-    /// A statement to return an expression from a function
-    Return(Expr<'src>),
+    /// A statement to return an optional expression from a function
+    Return(Option<Expr<'src>>),
     /// A conditional statement
     If {
         cond: Expr<'src>,

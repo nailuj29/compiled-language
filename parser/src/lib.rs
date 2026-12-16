@@ -130,12 +130,20 @@ fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
     }
 }
 
+fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
+    if pairs.is_empty() {
+        None
+    } else {
+        Some(parse_expr(pairs))
+    }
+}
+
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.
 /// Will panic if called when a statement has not been parsed in the argument.
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
         Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
-        Rule::return_stmt => Stmt::Return(parse_expr(pair.into_inner())),
+        Rule::return_stmt => Stmt::Return(parse_return_value(pair.into_inner())),
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
         Rule::while_loop => parse_while_loop(pair.into_inner()),
         Rule::var_decl => parse_var_decl(pair.into_inner()),
@@ -338,6 +346,24 @@ mod test {
     }
 
     #[test]
+    fn test_empty_return() {
+        let parsed = parse(
+            r#"func test()
+            return"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "test",
+            args: vec![],
+            arg_types: vec![],
+            return_type: None,
+            body: vec![Stmt::Return(None)],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
     fn test_var_assign() {
         let parsed = parse(
             r#"func test()
@@ -424,11 +450,11 @@ func test2(a: int, b: int, c: int) -> int
             return_type: Some("int"),
             args: vec!["a", "b"],
             arg_types: vec!["int", "int"],
-            body: vec![Stmt::Return(Expr::BinOp(
+            body: vec![Stmt::Return(Some(Expr::BinOp(
                 Box::new(Expr::Name("a")),
                 BinOp::Add,
                 Box::new(Expr::Name("b")),
-            ))],
+            )))],
         }];
 
         assert_eq!(parsed, expected);
@@ -455,8 +481,8 @@ func test2(a: int, b: int, c: int) -> int
                     BinOp::Gt,
                     Box::new(Expr::Name("b")),
                 ),
-                then: vec![Stmt::Return(Expr::Name("a"))],
-                else_: vec![Stmt::Return(Expr::Name("b"))],
+                then: vec![Stmt::Return(Some(Expr::Name("a")))],
+                else_: vec![Stmt::Return(Some(Expr::Name("b")))],
             }],
         }];
 

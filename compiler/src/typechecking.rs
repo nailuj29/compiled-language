@@ -29,6 +29,7 @@ impl From<&str> for Type {
 /// A struct to verify the type checking pass
 pub struct TypeChecker<'src> {
     names: ScopedMap<&'src str, Type>,
+    current_function: Option<Type>,
 }
 
 impl<'src> TypeChecker<'src> {
@@ -36,6 +37,7 @@ impl<'src> TypeChecker<'src> {
     pub fn new() -> Self {
         Self {
             names: ScopedMap::new(),
+            current_function: None,
         }
     }
 
@@ -79,15 +81,32 @@ impl<'src> TypeChecker<'src> {
                 self.check_expr(expr)?;
             }
             Stmt::Return(expr) => {
-                self.check_expr(expr)?;
+                if let Some(Type::Function(_, ret)) = self.current_function.clone() {
+                    if let Some(expr) = expr {
+                        let type_ = self.check_expr(expr)?;
+                        if Some(type_.clone()) != ret.clone().map(|e| *e) {
+                            return Err(format!(
+                                "Wrong return type, expected {:?}, got {:?}",
+                                ret.clone(),
+                                type_
+                            ));
+                        }
+                    } else {
+                        if ret != None {
+                            return Err("Must return a value".to_string());
+                        }
+                    }
+                }
             }
             Stmt::FunctionDecl {
                 args,
                 arg_types,
                 body,
+                name,
                 ..
             } => {
                 // For now, assume functions have been hoisted
+                self.current_function = self.names.get_value(name).map(|e| e.clone());
                 self.names.push_new_scope();
                 for (arg, arg_type) in args.iter().zip(arg_types) {
                     self.names.declare_value(arg, (*arg_type).into());
@@ -98,6 +117,7 @@ impl<'src> TypeChecker<'src> {
                 }
 
                 self.names.pop_scope();
+                self.current_function = None;
             }
             Stmt::If { cond, then, else_ } => {
                 let cond_type = self.check_expr(cond)?;

@@ -53,8 +53,12 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
             }
             Stmt::Return(expr) => {
                 self.has_terminator = true;
-                let val = self.compile_expr(expr);
-                self.builder.ins().return_(&[val]);
+                if let Some(expr) = expr {
+                    let val = self.compile_expr(expr);
+                    self.builder.ins().return_(&[val]);
+                } else {
+                    self.builder.ins().return_(&[]);
+                }
             }
             Stmt::If { cond, then, else_ } => {
                 let cond_block = self.builder.create_block();
