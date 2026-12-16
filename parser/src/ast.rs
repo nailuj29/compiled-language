@@ -69,4 +69,9 @@ pub enum Stmt<'src> {
         then: Vec<Stmt<'src>>,
         else_: Vec<Stmt<'src>>,
     },
+    /// A while loop
+    While {
+        cond: Expr<'src>,
+        body: Vec<Stmt<'src>>,
+    },
 }

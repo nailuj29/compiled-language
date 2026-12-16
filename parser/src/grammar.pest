@@ -26,12 +26,12 @@ decl = _{ func_decl }
 func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
 var_decl = !{ var ~ name ~ (":" ~ type)? ~ "=" ~ expr } // For now, global variables are not allowed
 
-stmt = _{ return_stmt | if_stmt | var_decl | expr_stmt | while_stmt }
+stmt = _{ return_stmt | if_stmt | var_decl | expr_stmt | while_loop }
 
 expr_stmt = !{ expr }
 return_stmt = !{ return ~ expr }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
-while_stmt = !{ while ~ expr ~ block }
+while_loop = !{ while ~ expr ~ block }
 else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
 op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne | assign }

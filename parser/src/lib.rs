@@ -95,6 +95,19 @@ fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
     Stmt::If { cond, then, else_ }
 }
 
+/// Parses a while loop, returning a [Stmt::While]
+fn parse_while_loop(mut pairs: Pairs<Rule>) -> Stmt {
+    let cond = parse_expr(pairs.next().unwrap().into_inner());
+    let mut body = vec![];
+    let parsed_body = pairs.next().unwrap();
+
+    for stmt in parsed_body.into_inner() {
+        body.push(parse_stmt(stmt));
+    }
+
+    Stmt::While { cond, body }
+}
+
 /// Parses a variable declaration, returning a [Stmt::VarDecl]
 fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
     let name = pairs.next().unwrap().as_str();
@@ -124,6 +137,7 @@ fn parse_stmt(pair: Pair<Rule>) -> Stmt {
         Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
         Rule::return_stmt => Stmt::Return(parse_expr(pair.into_inner())),
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
+        Rule::while_loop => parse_while_loop(pair.into_inner()),
         Rule::var_decl => parse_var_decl(pair.into_inner()),
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
     }
@@ -443,6 +457,47 @@ func test2(a: int, b: int, c: int) -> int
                 then: vec![Stmt::Return(Expr::Name("a"))],
                 else_: vec![Stmt::Return(Expr::Name("b"))],
             }],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_while_loop() {
+        let parsed = parse(
+            r#"func loop()
+            var count = 0
+            while count < 10
+                count = count + 1"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "loop",
+            return_type: None,
+            args: vec![],
+            arg_types: vec![],
+            body: vec![
+                Stmt::VarDecl {
+                    name: "count",
+                    type_: None,
+                    initializer: Expr::IntLiteral(0),
+                },
+                Stmt::While {
+                    cond: Expr::BinOp(
+                        Box::new(Expr::Name("count")),
+                        BinOp::Lt,
+                        Box::new(Expr::IntLiteral(10)),
+                    ),
+                    body: vec![Stmt::Expr(Expr::Assignment(
+                        "count",
+                        Box::new(Expr::BinOp(
+                            Box::new(Expr::Name("count")),
+                            BinOp::Add,
+                            Box::new(Expr::IntLiteral(1)),
+                        )),
+                    ))],
+                },
+            ],
         }];
 
         assert_eq!(parsed, expected);
