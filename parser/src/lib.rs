@@ -9,7 +9,11 @@ use pest::{
 };
 use pest_derive::Parser;
 
-use crate::ast::{BinOp, Expr, Stmt};
+use crate::ast::{
+    BinOp,
+    Expr::{self, Name},
+    Stmt,
+};
 
 pub mod ast;
 
@@ -19,6 +23,7 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
     use Rule::*;
 
     PrattParser::new()
+        .op(Op::infix(assign, Left))
         .op(Op::infix(lt, Left)
             | Op::infix(le, Left)
             | Op::infix(gt, Left)
@@ -47,6 +52,11 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
+            if op.as_rule() == Rule::assign {
+                if let Name(var) = lhs {
+                    return Expr::Assignment(var, Box::new(rhs));
+                }
+            }
             let op = match op.as_rule() {
                 Rule::plus => BinOp::Add,
                 Rule::minus => BinOp::Sub,
@@ -309,6 +319,43 @@ mod test {
                     Box::new(Expr::IntLiteral(2)),
                 ),
             }],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_var_assign() {
+        let parsed = parse(
+            r#"func test()
+            var four: int = 2 + 2
+            four = 2 * 2"#,
+        )
+        .unwrap();
+        let expected = vec![Stmt::FunctionDecl {
+            name: "test",
+            args: vec![],
+            arg_types: vec![],
+            return_type: None,
+            body: vec![
+                Stmt::VarDecl {
+                    name: "four",
+                    type_: Some("int"),
+                    initializer: Expr::BinOp(
+                        Box::new(Expr::IntLiteral(2)),
+                        BinOp::Add,
+                        Box::new(Expr::IntLiteral(2)),
+                    ),
+                },
+                Stmt::Expr(Expr::Assignment(
+                    "four",
+                    Box::new(Expr::BinOp(
+                        Box::new(Expr::IntLiteral(2)),
+                        BinOp::Mul,
+                        Box::new(Expr::IntLiteral(2)),
+                    )),
+                )),
+            ],
         }];
 
         assert_eq!(parsed, expected);

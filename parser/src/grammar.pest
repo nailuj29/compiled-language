@@ -33,7 +33,7 @@ return_stmt = !{ return ~ expr }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
 else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
-op = _{ plus | minus | star | slash | gt | lt | ge | le | eq | ne }
+op = _{ plus | minus | star | slash | gt | lt | ge | le | eq | ne | assign }
 
 plus = { "+" }
 minus = { "-" }
@@ -46,6 +46,7 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
+assign = { "=" }
 keyword = _{ (func | return | int | bool | if | else | true | false | var) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
