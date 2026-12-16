@@ -57,13 +57,13 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 self.builder.ins().return_(&[val]);
             }
             Stmt::If { cond, then, else_ } => {
-                let comp_block = self.builder.create_block();
+                let cond_block = self.builder.create_block();
                 let then_block = self.builder.create_block();
                 let else_block = self.builder.create_block();
                 let end_block = self.builder.create_block();
-                self.builder.ins().jump(comp_block, &[]);
-                self.builder.switch_to_block(comp_block);
-                self.builder.seal_block(comp_block);
+                self.builder.ins().jump(cond_block, &[]);
+                self.builder.switch_to_block(cond_block);
+                self.builder.seal_block(cond_block);
 
                 let cond_value = self.compile_expr(cond);
                 self.builder
@@ -116,11 +116,11 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 self.variables.declare_value(name, var);
             }
             Stmt::While { cond, body } => {
-                let comp_block = self.builder.create_block();
+                let cond_block = self.builder.create_block();
                 let body_block = self.builder.create_block();
                 let end_block = self.builder.create_block();
-                self.builder.ins().jump(comp_block, &[]);
-                self.builder.switch_to_block(comp_block);
+                self.builder.ins().jump(cond_block, &[]);
+                self.builder.switch_to_block(cond_block);
 
                 let cond_value = self.compile_expr(cond);
                 self.builder
@@ -134,8 +134,8 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 }
 
                 if !self.has_terminator {
-                    self.builder.ins().jump(comp_block, &[]);
-                    self.builder.seal_block(comp_block);
+                    self.builder.ins().jump(cond_block, &[]);
+                    self.builder.seal_block(cond_block);
                 } else {
                     self.has_terminator = false;
                 }
