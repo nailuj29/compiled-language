@@ -41,18 +41,10 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
         };
         match stmt {
             Stmt::Expr(expr) => {
-                let block = self.builder.create_block();
-                self.builder.ins().jump(block, &[]);
-                self.builder.switch_to_block(block);
-                self.builder.seal_block(block);
                 self.compile_expr(expr);
             }
             Stmt::Return(expr) => {
                 self.has_terminator = true;
-                let block = self.builder.create_block();
-                self.builder.ins().jump(block, &[]);
-                self.builder.switch_to_block(block);
-                self.builder.seal_block(block);
                 let val = self.compile_expr(expr);
                 self.builder.ins().return_(&[val]);
             }
