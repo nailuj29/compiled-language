@@ -13,8 +13,6 @@ pub enum Expr<'src> {
     UnaryNegate(Box<Expr<'src>>),
     /// A variable usage.
     Name(&'src str),
-    /// A variable assignment
-    Assignment(&'src str, Box<Expr<'src>>),
 }
 
 /// An arbitrary binary operation.
@@ -74,4 +72,6 @@ pub enum Stmt<'src> {
         cond: Expr<'src>,
         body: Vec<Stmt<'src>>,
     },
+    /// A variable assignment
+    Assignment(&'src str, Expr<'src>),
 }

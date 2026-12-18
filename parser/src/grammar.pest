@@ -26,15 +26,18 @@ decl = _{ func_decl | var_decl }
 func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
 var_decl = !{ var ~ name ~ (":" ~ type)? ~ "=" ~ expr }
 
-stmt = _{ return_stmt | if_stmt | var_decl | expr_stmt | while_loop }
+stmt = _{ assign_stmt | return_stmt | if_stmt | var_decl | expr_stmt | while_loop }
+
+assign_lhs = _{ name }
 
 expr_stmt = !{ expr }
 return_stmt = !{ return ~ expr? }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
 while_loop = !{ while ~ expr ~ block }
+assign_stmt = !{ assign_lhs ~ "=" ~ expr }
 else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
-op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne | assign }
+op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne }
 
 plus = { "+" }
 minus = { "-" }
@@ -47,7 +50,6 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-assign = { "=" }
 keyword = _{ (func | return | int | bool | if | else | true | false | var | while) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }

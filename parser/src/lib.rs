@@ -19,7 +19,6 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
     use Rule::*;
 
     PrattParser::new()
-        .op(Op::infix(assign, Left))
         .op(Op::infix(lt, Left)
             | Op::infix(le, Left)
             | Op::infix(gt, Left)
@@ -48,11 +47,6 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
-            if op.as_rule() == Rule::assign {
-                if let Expr::Name(var) = lhs {
-                    return Expr::Assignment(var, Box::new(rhs));
-                }
-            }
             let op = match op.as_rule() {
                 Rule::plus => BinOp::Add,
                 Rule::minus => BinOp::Sub,
@@ -130,6 +124,7 @@ fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
     }
 }
 
+/// Parses a return value (returning none if the return should be void)
 fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
     if pairs.is_empty() {
         None
@@ -138,10 +133,18 @@ fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
     }
 }
 
+fn parse_assign_stmt(mut pairs: Pairs<Rule>) -> Stmt {
+    let name = pairs.next().unwrap().as_str();
+    let rhs = parse_expr(pairs.next().unwrap().into_inner());
+
+    Stmt::Assignment(name, rhs)
+}
+
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.
 /// Will panic if called when a statement has not been parsed in the argument.
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
     match pair.as_rule() {
+        Rule::assign_stmt => parse_assign_stmt(pair.into_inner()),
         Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
         Rule::return_stmt => Stmt::Return(parse_return_value(pair.into_inner())),
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
@@ -386,14 +389,14 @@ mod test {
                         Box::new(Expr::IntLiteral(2)),
                     ),
                 },
-                Stmt::Expr(Expr::Assignment(
+                Stmt::Assignment(
                     "four",
-                    Box::new(Expr::BinOp(
+                    Expr::BinOp(
                         Box::new(Expr::IntLiteral(2)),
                         BinOp::Mul,
                         Box::new(Expr::IntLiteral(2)),
-                    )),
-                )),
+                    ),
+                ),
             ],
         }];
 
@@ -515,14 +518,14 @@ func test2(a: int, b: int, c: int) -> int
                         BinOp::Lt,
                         Box::new(Expr::IntLiteral(10)),
                     ),
-                    body: vec![Stmt::Expr(Expr::Assignment(
+                    body: vec![Stmt::Assignment(
                         "count",
-                        Box::new(Expr::BinOp(
+                        Expr::BinOp(
                             Box::new(Expr::Name("count")),
                             BinOp::Add,
                             Box::new(Expr::IntLiteral(1)),
-                        )),
-                    ))],
+                        ),
+                    )],
                 },
             ],
         }];

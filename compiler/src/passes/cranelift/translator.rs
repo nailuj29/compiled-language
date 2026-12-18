@@ -148,6 +148,30 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 self.builder.switch_to_block(end_block);
                 self.builder.seal_block(end_block);
             }
+            Stmt::Assignment(name, val) => {
+                let compiled_val = self.compile_expr(val);
+                let var = self.variables.get_value(name).unwrap();
+                match var {
+                    DeclaredVariable::Local(var) => self.builder.def_var(*var, compiled_val),
+                    DeclaredVariable::Global(data_id, _) => {
+                        let gv = if !self.declared_data_ids.contains_key(data_id) {
+                            let new_gv = self
+                                .module
+                                .declare_data_in_func(*data_id, self.builder.func);
+                            self.declared_data_ids.insert(*data_id, new_gv);
+                            new_gv
+                        } else {
+                            *self.declared_data_ids.get(data_id).unwrap()
+                        };
+
+                        let ptr_type = self.module.target_config().pointer_type();
+                        let addr = self.builder.ins().symbol_value(ptr_type, gv);
+                        self.builder
+                            .ins()
+                            .store(MemFlagsData::trusted(), compiled_val, addr, 0);
+                    }
+                }
+            }
             _ => panic!("Not supported in this scope."),
         }
     }
@@ -223,31 +247,6 @@ impl<'a, 'src> FunctionTranslator<'a, 'src> {
                 .builder
                 .ins()
                 .iconst(types::I8, if *val { 1 } else { 0 }),
-            Expr::Assignment(name, val) => {
-                let compiled_val = self.compile_expr(val);
-                let var = self.variables.get_value(name).unwrap();
-                match var {
-                    DeclaredVariable::Local(var) => self.builder.def_var(*var, compiled_val),
-                    DeclaredVariable::Global(data_id, _) => {
-                        let gv = if !self.declared_data_ids.contains_key(data_id) {
-                            let new_gv = self
-                                .module
-                                .declare_data_in_func(*data_id, self.builder.func);
-                            self.declared_data_ids.insert(*data_id, new_gv);
-                            new_gv
-                        } else {
-                            *self.declared_data_ids.get(data_id).unwrap()
-                        };
-
-                        let ptr_type = self.module.target_config().pointer_type();
-                        let addr = self.builder.ins().symbol_value(ptr_type, gv);
-                        self.builder
-                            .ins()
-                            .store(MemFlagsData::trusted(), compiled_val, addr, 0);
-                    }
-                }
-                compiled_val
-            }
         }
     }
 }
