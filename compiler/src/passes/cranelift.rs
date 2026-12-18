@@ -16,7 +16,7 @@ use cranelift_module::{DataDescription, Linkage, Module};
 use parser::ast::{Expr, Stmt};
 
 use crate::{
-    codegen::{
+    passes::cranelift::{
         declarations::{DeclaredFunc, DeclaredVariable},
         translator::FunctionTranslator,
     },

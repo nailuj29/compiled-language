@@ -9,7 +9,7 @@ use cranelift_module::{DataId, Module};
 use parser::ast::{BinOp, Expr, Stmt};
 
 use crate::{
-    codegen::declarations::{DeclaredFunc, DeclaredVariable},
+    passes::cranelift::declarations::{DeclaredFunc, DeclaredVariable},
     scoping::ScopedMap,
 };
 

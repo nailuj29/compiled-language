@@ -1,6 +1,5 @@
-mod codegen;
+mod passes;
 mod scoping;
-mod typechecking;
 
-pub use codegen::Compiler;
-pub use typechecking::TypeChecker;
+pub use passes::cranelift::Compiler;
+pub use passes::typechecking::TypeChecker;

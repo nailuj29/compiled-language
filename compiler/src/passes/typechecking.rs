@@ -261,7 +261,7 @@ impl<'src> TypeChecker<'src> {
 mod test {
     use parser::ast::{Expr, Stmt};
 
-    use crate::typechecking::TypeChecker;
+    use crate::TypeChecker;
 
     #[test]
     fn non_declared_names_fail() {
