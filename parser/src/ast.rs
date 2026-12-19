@@ -5,6 +5,8 @@ pub enum Expr<'src> {
     IntLiteral(i64),
     /// A Boolean literal.
     BoolLiteral(bool),
+    /// A string literal.
+    StringLiteral(&'src str),
     /// An arbitrary binary expression.
     /// Can contain any binary operator, validity will be checked by the type checker.
     BinOp(Box<Expr<'src>>, BinOp, Box<Expr<'src>>),

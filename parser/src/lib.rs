@@ -44,6 +44,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
             Rule::bool_literal => Expr::BoolLiteral(primary.as_str() == "true"),
             Rule::expr => parse_expr(primary.into_inner()),
             Rule::name => Expr::Name(primary.as_str()),
+            Rule::string_literal => Expr::StringLiteral(primary.as_str().trim_matches('"')),
             rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
         })
         .map_infix(|lhs, op, rhs| {
@@ -236,6 +237,14 @@ mod test {
                 Box::new(Expr::IntLiteral(10)),
             )),
         );
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_expr_string() {
+        let parsed = parse_src_expr("\"Hello, world!\"").unwrap();
+        let expected = Expr::StringLiteral("Hello, world!");
 
         assert_eq!(parsed, expected);
     }

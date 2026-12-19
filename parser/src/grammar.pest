@@ -4,11 +4,13 @@ expr = { atom ~ (op ~ atom)* }
 
 atom = _{ unary_minus? ~ primary }
 
-primary = _{ int_literal | bool_literal | "(" ~ expr ~ ")" | name }
+primary = _{ int_literal | bool_literal | string_literal | "(" ~ expr ~ ")" | name }
 
 int_literal = @{ ASCII_DIGIT+ }
 
 bool_literal = @{ true | false }
+
+string_literal = @{ "\"" ~ (!"\"" ~ ANY)* ~ "\"" }
 
 block = ${
     (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ PUSH(" "+ | "\t"+) ~ !(" " | "\t") ~ stmt ~
