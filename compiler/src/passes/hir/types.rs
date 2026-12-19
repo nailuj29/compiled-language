@@ -1,18 +1,23 @@
 use cranelift::codegen::ir;
 
+/// The ID of a local variable used in a function.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct LocalId(pub usize);
+/// The ID of a function.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct FuncId(pub usize);
+/// The ID of a global variable.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct GlobalId(pub usize);
 
+/// A global, top-level declaration.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Decl {
     Func(Function),
     Global(Global),
 }
 
+/// Metadata for an initialized global variable.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Global {
     pub sym_name: String,
@@ -21,6 +26,7 @@ pub struct Global {
     pub type_: Type,
 }
 
+/// Metadata for a declared function.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Function {
     pub id: FuncId,
@@ -31,17 +37,20 @@ pub struct Function {
     pub body: HirBlock,
 }
 
+/// Metadata for a local variable within a function.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Local {
     pub type_: Type,
 }
 
+/// A block of HIR instructions. May or may not return a value.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct HirBlock {
     pub stmts: Vec<HirStmt>,
     pub tail: Option<Box<HirExpr>>,
 }
 
+/// A single HIR statement.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum HirStmt {
     Expr(HirExpr),
@@ -52,7 +61,7 @@ pub enum HirStmt {
     Continue,
 }
 
-/// A type the type checker can return
+/// A type the HIR lowerer can emit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Type {
     /// A 64-bit integer
@@ -85,12 +94,14 @@ impl Into<Option<ir::Type>> for Type {
     }
 }
 
+/// A (typed) HIR expression.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct HirExpr {
     pub type_: Type,
     pub kind: HirExprKind,
 }
 
+/// The kind of HIR expression.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum HirExprKind {
     IntLiteral(i64),
@@ -106,6 +117,7 @@ pub enum HirExprKind {
     },
 }
 
+/// The specific binary operation
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum BinOp {
     IntAdd,
@@ -115,6 +127,7 @@ pub enum BinOp {
     IntCompare(IntCompKind),
 }
 
+/// A specific type of integer comparison
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum IntCompKind {
     Eq,
@@ -125,11 +138,13 @@ pub enum IntCompKind {
     Ge,
 }
 
+/// The kind of unary operation
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum UnOp {
     IntNegate,
 }
 
+/// A valid left-hand-side of the assign statement
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum AssignLhs {
     Local(LocalId),

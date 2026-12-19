@@ -56,6 +56,7 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
 }
 
 impl<K: Eq + Hash, V: Copy> ScopedMap<K, V> {
+    /// Gets a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope, and copies it
     pub fn get_copied<Q>(&self, name: &Q) -> Option<V>
     where
         K: Borrow<Q>,

@@ -4,6 +4,7 @@ use parser::ast::{self, Expr, Stmt};
 
 use crate::{passes::hir::types::*, scoping::ScopedMap};
 
+/// A struct of the required data to lower a program from an AST to HIR.
 pub struct HIRLowerer {
     scopes: ScopedMap<String, LocalId>,
     locals: Vec<Local>,
@@ -13,6 +14,7 @@ pub struct HIRLowerer {
 }
 
 impl HIRLowerer {
+    /// Creates a new HIR Lowerer
     pub fn new() -> Self {
         Self {
             scopes: ScopedMap::new(),
@@ -23,6 +25,7 @@ impl HIRLowerer {
         }
     }
 
+    /// Gets the next global ID and declares it in the globals map.
     fn next_global_id(&mut self, name: &str) -> GlobalId {
         let id = GlobalId(self.globals_data.len());
 
@@ -31,6 +34,7 @@ impl HIRLowerer {
         id
     }
 
+    /// Gets the next global ID and declares it in the functions map.
     fn next_func_id(&mut self, name: &str) -> FuncId {
         let id = FuncId(self.functions.iter().count());
 
@@ -39,6 +43,7 @@ impl HIRLowerer {
         id
     }
 
+    /// Gets the next local ID and declares it in the locals vector and the scoped map.
     fn next_local_id(&mut self, name: &str, type_: Type) -> LocalId {
         let id = LocalId(self.locals.len());
 
@@ -48,6 +53,7 @@ impl HIRLowerer {
         id
     }
 
+    /// Lowers a progam into its list of Decls
     pub fn lower_program(&mut self, program: Vec<Stmt>) -> Vec<Decl> {
         let mut decls = vec![];
 
@@ -96,6 +102,7 @@ impl HIRLowerer {
         decls
     }
 
+    /// Lowers a group of AST statements into an HirBlock
     fn lower_block(&mut self, block: Vec<Stmt>) -> HirBlock {
         self.scopes.push_new_scope();
         let body = block
@@ -110,6 +117,7 @@ impl HIRLowerer {
         }
     }
 
+    /// Lowers a single AST Stmt into an HIRStmt
     fn lower_stmt(&mut self, stmt: Stmt) -> HirStmt {
         match stmt {
             Stmt::Assignment(name, rhs) => {
@@ -182,6 +190,7 @@ impl HIRLowerer {
         }
     }
 
+    /// Finds a name that has been used, returning its AssignLhs
     fn find_name(&mut self, name: &str) -> AssignLhs {
         let lhs = if let Some(lid) = self.scopes.get_copied(name) {
             AssignLhs::Local(lid)
@@ -191,6 +200,7 @@ impl HIRLowerer {
         lhs
     }
 
+    /// Lowers a single AST Expr into an HirExpr.
     fn lower_expr(&mut self, expr: Expr) -> HirExpr {
         let (kind, type_) = match expr {
             Expr::Name(name) => match self.find_name(name) {

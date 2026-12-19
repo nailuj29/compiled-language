@@ -56,7 +56,7 @@ impl Compiler {
         }
     }
 
-    /// Declares a function, saving its metadata in the self.functions
+    /// Declares a function or global variable, saving the relevant metadata in the correct field
     fn declare(&mut self, decl: Decl) {
         match decl {
             Decl::Global(Global {
