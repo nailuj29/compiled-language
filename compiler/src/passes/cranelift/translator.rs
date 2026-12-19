@@ -12,7 +12,7 @@ use cranelift_module::{DataId, Module};
 
 use crate::{
     passes::{
-        cranelift::declarations::{DeclaredFunc, DeclaredVariable},
+        cranelift::declarations::DeclaredFunc,
         hir::types::{AssignLhs, BinOp, HirExpr, HirExprKind, HirStmt, IntCompKind, UnOp},
     },
     scoping::ScopedMap,
@@ -127,7 +127,6 @@ impl<'a> FunctionTranslator<'a> {
                     }
                 }
             }
-            _ => panic!("Not supported in this scope."),
         }
     }
 

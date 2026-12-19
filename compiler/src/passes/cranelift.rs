@@ -9,19 +9,15 @@ use cranelift::{
         ir::{self, AbiParam, InstBuilder, UserFuncName, types},
         settings::{self, Configurable},
     },
-    frontend::{FunctionBuilder, FunctionBuilderContext, Variable},
+    frontend::{FunctionBuilder, FunctionBuilderContext},
     object::{ObjectBuilder, ObjectModule},
 };
 use cranelift_module::{DataDescription, DataId, Linkage, Module};
-use parser::ast::{Expr, Stmt};
 
 use crate::{
     passes::{
-        cranelift::{
-            declarations::{DeclaredFunc, DeclaredVariable},
-            translator::FunctionTranslator,
-        },
-        hir::types::{Decl, Function, Global, HirExpr, HirExprKind, Type},
+        cranelift::{declarations::DeclaredFunc, translator::FunctionTranslator},
+        hir::types::{Decl, Function, Global, HirExprKind, Type},
     },
     scoping::ScopedMap,
 };
@@ -74,18 +70,16 @@ impl Compiler {
                     .unwrap();
                 let mut data_desc = DataDescription::new();
 
-                let type_ = match initializer.kind {
+                match initializer.kind {
                     HirExprKind::IntLiteral(n) => {
                         data_desc.define(n.to_ne_bytes().into());
                         data_desc.set_align(8);
-                        types::I64
                     }
                     HirExprKind::BoolLiteral(b) => {
                         data_desc.define((if b { 1u8 } else { 0u8 }).to_ne_bytes().into());
-                        types::I8
                     }
                     _ => panic!("Non-literal expression are not allowed here for now."),
-                };
+                }
 
                 self.module.define_data(data_id, &data_desc).unwrap();
 
@@ -137,7 +131,6 @@ impl Compiler {
 
                 self.functions.declare_value(name, declared_func);
             }
-            _ => unreachable!("Parser should not output top-level non-declarations"),
         }
     }
 
@@ -182,19 +175,6 @@ impl Compiler {
             }
             translator.variables.push(var);
         }
-
-        //         for (i, param) in func.params.iter().enumerate() {
-        //             let local = func.locals[param.0].clone();
-        //             let val = translator.builder.block_params(entry)[i];
-        //             let var = translator.builder.declare_var(match local.type_ {
-        //                 Type::Int => types::I64,
-        //                 Type::Bool => types::I8,
-        //                 _ => unreachable!("Invalid type"),
-        //             });
-        //
-        //             translator.builder.def_var(var, val);
-        //             variables.push(var);
-        //         }
 
         for stmt in func.body.stmts {
             translator.compile_stmt(stmt);
