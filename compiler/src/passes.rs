@@ -1,2 +1,2 @@
 pub mod cranelift;
-pub mod typechecking;
+pub mod hir;

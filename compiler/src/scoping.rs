@@ -1,4 +1,4 @@
-use std::{collections::HashMap, hash::Hash};
+use std::{borrow::Borrow, collections::HashMap, hash::Hash};
 
 /// A wrapper over a [std::collections::HashMap] allowing for scopes to be pushed and popped as they are entered and exited in the compiler.
 #[derive(Debug, Clone)]
@@ -27,11 +27,12 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
     }
 
     /// Gets a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope.
-    pub fn get_value(&self, name: K) -> Option<&V> {
-        self.scopes
-            .iter()
-            .rev()
-            .find_map(|scope| scope.get(&name).clone())
+    pub fn get_value<Q>(&self, name: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        self.scopes.iter().rev().find_map(|scope| scope.get(name))
     }
 
     /// Updates a value from the map, starting with the innermost scope and working its way outwards until it reaches the global scope.
@@ -51,6 +52,16 @@ impl<K: Eq + Hash, V> ScopedMap<K, V> {
     /// Declares a new value in the current innermost scope, setting it to the provided value.
     pub fn declare_value(&mut self, name: K, value: V) {
         self.scopes.last_mut().unwrap().insert(name, value);
+    }
+}
+
+impl<K: Eq + Hash, V: Copy> ScopedMap<K, V> {
+    pub fn get_copied<Q>(&self, name: &Q) -> Option<V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        self.get_value(name).copied()
     }
 }
 

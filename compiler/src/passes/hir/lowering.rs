@@ -1,0 +1,295 @@
+use std::{any::Any, collections::HashMap};
+
+use parser::ast::{self, Expr, Stmt};
+
+use crate::{passes::hir::types::*, scoping::ScopedMap};
+
+pub struct HIRLowerer {
+    scopes: ScopedMap<String, LocalId>,
+    locals: Vec<Local>,
+    globals_data: Vec<Global>,
+    globals: HashMap<String, GlobalId>,
+    functions: HashMap<String, FuncId>,
+}
+
+impl HIRLowerer {
+    pub fn new() -> Self {
+        Self {
+            scopes: ScopedMap::new(),
+            locals: vec![],
+            globals_data: vec![],
+            globals: HashMap::new(),
+            functions: HashMap::new(),
+        }
+    }
+
+    fn next_global_id(&mut self, name: &str) -> GlobalId {
+        let id = GlobalId(self.globals_data.len());
+
+        self.globals.insert(name.to_string(), id);
+
+        id
+    }
+
+    fn next_func_id(&mut self, name: &str) -> FuncId {
+        let id = FuncId(self.functions.iter().count());
+
+        self.functions.insert(name.to_string(), id);
+
+        id
+    }
+
+    fn next_local_id(&mut self, name: &str, type_: Type) -> LocalId {
+        let id = LocalId(self.locals.len());
+
+        self.scopes.declare_value(name.to_string(), id);
+        self.locals.push(Local { type_ });
+
+        id
+    }
+
+    pub fn lower_program(&mut self, program: Vec<Stmt>) -> Vec<Decl> {
+        let mut decls = vec![];
+
+        for decl in program {
+            self.scopes = ScopedMap::new();
+            self.locals = vec![];
+
+            decls.push(match decl {
+                Stmt::FunctionDecl {
+                    name,
+                    return_type,
+                    args,
+                    arg_types,
+                    body,
+                } => {
+                    for (arg, type_) in args.iter().zip(arg_types) {
+                        self.next_local_id(arg, type_.into());
+                    }
+                    let body = self.lower_block(body);
+                    Decl::Func(Function {
+                        id: self.next_func_id(name),
+                        name: name.to_owned(),
+                        params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
+                        return_type: return_type.map_or(Type::Void, |ty| ty.into()),
+                        locals: std::mem::take(&mut self.locals),
+                        body,
+                    })
+                }
+                Stmt::VarDecl {
+                    name, initializer, ..
+                } => {
+                    let initializer = self.lower_expr(initializer);
+                    let global = Global {
+                        id: self.next_global_id(name),
+                        type_: initializer.clone().type_,
+                        initializer,
+                    };
+                    self.globals_data.push(global.clone());
+                    Decl::Global(global)
+                }
+                _ => unreachable!("Parser won't emit these at the top level"),
+            })
+        }
+
+        decls
+    }
+
+    fn lower_block(&mut self, block: Vec<Stmt>) -> HirBlock {
+        self.scopes.push_new_scope();
+        let body = block
+            .into_iter()
+            .map(|stmt| self.lower_stmt(stmt))
+            .collect();
+        self.scopes.pop_scope();
+
+        HirBlock {
+            stmts: body,
+            tail: None,
+        }
+    }
+
+    fn lower_stmt(&mut self, stmt: Stmt) -> HirStmt {
+        match stmt {
+            Stmt::Assignment(name, rhs) => {
+                let expr = self.lower_expr(rhs);
+                let lhs = self.find_name(name);
+                HirStmt::Assign(lhs, expr)
+            }
+            Stmt::Expr(expr) => {
+                let expr = self.lower_expr(expr);
+                HirStmt::Expr(expr)
+            }
+            Stmt::VarDecl {
+                name,
+                type_,
+                initializer,
+            } => {
+                let init = self.lower_expr(initializer);
+                assert!(type_.map_or(true, |ty| init.type_ == ty.into())); // TODO: error handling
+                let lid = self.next_local_id(name, init.type_.clone());
+                HirStmt::Assign(AssignLhs::Local(lid), init)
+            }
+            Stmt::If { cond, then, else_ } => {
+                let cond_expr = self.lower_expr(cond);
+                let then = self.lower_block(then);
+                let else_ = self.lower_block(else_);
+
+                assert!(cond_expr.type_ == Type::Bool);
+
+                HirStmt::Expr(HirExpr {
+                    type_: Type::Void,
+                    kind: HirExprKind::If {
+                        cond: Box::new(cond_expr),
+                        then: then,
+                        else_: else_,
+                    },
+                })
+            }
+            Stmt::Return(expr) => {
+                let lowered_expr = expr.map(|x| self.lower_expr(x));
+
+                HirStmt::Return(lowered_expr)
+            }
+            Stmt::While { cond, body } => {
+                let cond_expr = self.lower_expr(cond);
+
+                assert!(cond_expr.type_ == Type::Bool);
+
+                let cond_check = HirStmt::Expr(HirExpr {
+                    type_: Type::Void,
+                    kind: HirExprKind::If {
+                        cond: Box::new(cond_expr),
+                        then: HirBlock {
+                            stmts: vec![HirStmt::Break],
+                            tail: None,
+                        },
+                        else_: HirBlock {
+                            stmts: vec![],
+                            tail: None,
+                        },
+                    },
+                });
+
+                let mut body = self.lower_block(body);
+
+                body.stmts.insert(0, cond_check);
+
+                HirStmt::Loop(body)
+            }
+            _ => unreachable!("Parser should not allow this at this scope"),
+        }
+    }
+
+    fn find_name(&mut self, name: &str) -> AssignLhs {
+        let lhs = if let Some(lid) = self.scopes.get_copied(name) {
+            AssignLhs::Local(lid)
+        } else {
+            AssignLhs::Global(self.globals[name])
+        };
+        lhs
+    }
+
+    fn lower_expr(&mut self, expr: Expr) -> HirExpr {
+        let (kind, type_) = match expr {
+            Expr::Name(name) => match self.find_name(name) {
+                AssignLhs::Local(lid) => {
+                    (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
+                }
+                AssignLhs::Global(gid) => (
+                    HirExprKind::Global(gid),
+                    self.globals_data[gid.0].type_.clone(),
+                ),
+            },
+            Expr::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
+            Expr::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
+            Expr::UnaryNegate(rhs) => {
+                let rhs = self.lower_expr(*rhs);
+                assert!(rhs.type_ == Type::Int); // TODO: Errors
+                (
+                    HirExprKind::Unary(UnOp::IntNegate, Box::new(rhs.clone())),
+                    rhs.type_,
+                )
+            }
+            Expr::BinOp(lhs, op, rhs) => {
+                let lhs = self.lower_expr(*lhs);
+                let rhs = self.lower_expr(*rhs);
+
+                assert!(lhs.type_ == rhs.type_); // TODO: Errors
+                let op = match op {
+                    ast::BinOp::Add => BinOp::IntAdd,
+                    ast::BinOp::Sub => BinOp::IntSub,
+                    ast::BinOp::Mul => BinOp::IntMul,
+                    ast::BinOp::Div => BinOp::IntSDiv,
+                    ast::BinOp::Eq => BinOp::IntCompare(IntCompKind::Eq),
+                    ast::BinOp::Ne => BinOp::IntCompare(IntCompKind::Ne),
+                    ast::BinOp::Le => BinOp::IntCompare(IntCompKind::Le),
+                    ast::BinOp::Lt => BinOp::IntCompare(IntCompKind::Lt),
+                    ast::BinOp::Ge => BinOp::IntCompare(IntCompKind::Ge),
+                    ast::BinOp::Gt => BinOp::IntCompare(IntCompKind::Gt),
+                };
+
+                let type_ = match op {
+                    BinOp::IntCompare(_) => Type::Bool,
+                    _ => Type::Int,
+                };
+
+                (HirExprKind::Binary(op, Box::new(lhs), Box::new(rhs)), type_)
+            }
+        };
+
+        HirExpr { type_, kind }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use parser::ast::{Expr, Stmt};
+
+    use crate::passes::hir::lowering::HIRLowerer;
+
+    #[test]
+    #[should_panic]
+    fn non_declared_names_fail() {
+        let expr = Expr::Name("a");
+        let mut tlowerer = HIRLowerer::new();
+        let _ = tlowerer.lower_expr(expr);
+    }
+
+    #[test]
+    #[should_panic]
+    fn if_must_have_boolean() {
+        let stmt = Stmt::If {
+            cond: Expr::IntLiteral(0),
+            then: vec![], // Bodies don't matter here; we only care about the condition
+            else_: vec![],
+        };
+
+        let mut lowerer = HIRLowerer::new();
+        let _ = lowerer.lower_stmt(stmt);
+    }
+
+    #[test]
+    #[should_panic]
+    fn while_must_have_boolean() {
+        let stmt = Stmt::While {
+            cond: Expr::IntLiteral(0),
+            body: vec![], // Bodies don't matter here; we only care about the condition
+        };
+
+        let mut lowerer = HIRLowerer::new();
+        let _ = lowerer.lower_stmt(stmt);
+    }
+
+    #[test]
+    #[should_panic]
+    fn var_must_have_correct_type() {
+        let stmt = Stmt::VarDecl {
+            name: "test",
+            type_: Some("bool"),
+            initializer: Expr::IntLiteral(0),
+        };
+        let mut lowerer = HIRLowerer::new();
+        let _ = lowerer.lower_stmt(stmt);
+    }
+}
