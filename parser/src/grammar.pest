@@ -19,7 +19,7 @@ block = ${
 }
 
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
-type = @{ int | bool } // Custom types not yet allowed
+type = @{ int | bool | string } // Custom types not yet allowed
 
 arglist = { (name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)*)? }
 
@@ -52,7 +52,7 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else | true | false | var | while) ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string) ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
@@ -62,6 +62,7 @@ else = _{ "else" }
 true = _{ "true" }
 false = _{ "false" }
 var = _{ "var" }
+string = _{ "string" }
 while = _{ "while" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }

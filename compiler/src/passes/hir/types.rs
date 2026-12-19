@@ -68,6 +68,8 @@ pub enum Type {
     Int,
     /// A boolean
     Bool,
+    /// A string
+    String,
     /// A function
     Function(Vec<Type>, Option<Box<Type>>),
     /// The absence of a value
@@ -79,6 +81,7 @@ impl From<&str> for Type {
         match value {
             "int" => Type::Int,
             "bool" => Type::Bool,
+            "string" => Type::String,
             _ => unreachable!("Parser should not emit this"),
         }
     }
@@ -89,6 +92,7 @@ impl Into<Option<ir::Type>> for Type {
         match self {
             Type::Int => Some(ir::types::I64),
             Type::Bool => Some(ir::types::I8),
+            Type::String => Some(ir::types::I64), // TODO: figure out a way to handle this (and other pointers) as a special case
             _ => None,
         }
     }
@@ -106,6 +110,7 @@ pub struct HirExpr {
 pub enum HirExprKind {
     IntLiteral(i64),
     BoolLiteral(bool),
+    StringLiteral(String),
     Local(LocalId),
     Global(GlobalId),
     Binary(BinOp, Box<HirExpr>, Box<HirExpr>),

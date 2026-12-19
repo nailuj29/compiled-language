@@ -8,7 +8,7 @@ use cranelift::{
     frontend::{FunctionBuilder, Variable},
     object::ObjectModule,
 };
-use cranelift_module::{DataId, Module};
+use cranelift_module::{DataDescription, DataId, Module};
 
 use crate::{
     passes::{
@@ -134,6 +134,14 @@ impl<'a> FunctionTranslator<'a> {
     fn compile_expr(&mut self, expr: HirExpr) -> Option<Value> {
         Some(match expr.kind {
             HirExprKind::IntLiteral(lit) => self.builder.ins().iconst(types::I64, lit),
+            HirExprKind::StringLiteral(str) => {
+                let data = self.generate_string_data(str);
+                let ptr_type = self.module.target_config().pointer_type();
+
+                let gv = self.module.declare_data_in_func(data, self.builder.func);
+
+                self.builder.ins().symbol_value(ptr_type, gv)
+            }
             HirExprKind::Binary(op, lhs, rhs) => {
                 let lhs_value = self.compile_expr(*lhs)?;
                 let rhs_value = self.compile_expr(*rhs)?;
@@ -268,5 +276,32 @@ impl<'a> FunctionTranslator<'a> {
                 .ins()
                 .iconst(types::I8, if val { 1 } else { 0 }),
         })
+    }
+
+    fn generate_string_data(&mut self, data: String) -> DataId {
+        let data_id_str = self.module.declare_anonymous_data(false, false).unwrap();
+        let mut data_desc_str = DataDescription::new();
+        data_desc_str.define(data.clone().into_bytes().into_boxed_slice());
+        self.module
+            .define_data(data_id_str, &data_desc_str)
+            .unwrap();
+
+        let mut header = vec![0u8; 16]; // { 0..7: size, 8..15: ptr }
+        header[0..8].copy_from_slice(&data.len().to_ne_bytes());
+
+        let data_id_object = self.module.declare_anonymous_data(false, false).unwrap();
+        let mut data_desc_object = DataDescription::new();
+        data_desc_object.set_align(8);
+        let str_gv = self
+            .module
+            .declare_data_in_data(data_id_str, &mut data_desc_object);
+        data_desc_object.write_data_addr(8, str_gv, 0);
+        data_desc_object.define(header.into_boxed_slice());
+
+        self.module
+            .define_data(data_id_object, &data_desc_object)
+            .unwrap();
+
+        data_id_object
     }
 }

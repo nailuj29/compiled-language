@@ -92,6 +92,8 @@ impl Compiler {
                 locals,
                 ..
             }) => {
+                let ptr_type = self.module.target_config().pointer_type();
+
                 let mut sig = self.module.make_signature();
                 for param in params {
                     let type_ = locals[param.0].type_.clone();
@@ -101,6 +103,9 @@ impl Compiler {
                         }
                         Type::Bool => {
                             sig.params.push(AbiParam::new(types::I8));
+                        }
+                        Type::String => {
+                            sig.params.push(AbiParam::new(ptr_type));
                         }
                         _ => unreachable!(
                             "Compiler cannot emit types that can't be used in this context"
@@ -116,6 +121,9 @@ impl Compiler {
                         sig.returns.push(AbiParam::new(types::I8));
                     }
                     Type::Void => (),
+                    Type::String => {
+                        sig.returns.push(AbiParam::new(ptr_type));
+                    }
                     _ => unreachable!(
                         "Compiler cannot emit types that can't be used in this context"
                     ),

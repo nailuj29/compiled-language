@@ -214,6 +214,9 @@ impl HIRLowerer {
             },
             Expr::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
             Expr::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
+            Expr::StringLiteral(string) => {
+                (HirExprKind::StringLiteral(string.to_string()), Type::String)
+            }
             Expr::UnaryNegate(rhs) => {
                 let rhs = self.lower_expr(*rhs);
                 assert!(rhs.type_ == Type::Int); // TODO: Errors
