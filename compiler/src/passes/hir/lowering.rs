@@ -7,9 +7,9 @@ use crate::{passes::hir::types::*, scoping::ScopedMap};
 pub struct HIRLowerer {
     scopes: ScopedMap<String, LocalId>,
     locals: Vec<Local>,
-    globals_data: Vec<Global>,
+    pub globals_data: Vec<Global>,
     globals: HashMap<String, GlobalId>,
-    functions: HashMap<String, FuncId>,
+    pub functions: HashMap<String, FuncId>,
 }
 
 impl HIRLowerer {
@@ -63,7 +63,7 @@ impl HIRLowerer {
                     arg_types,
                     body,
                 } => {
-                    for (arg, type_) in args.iter().zip(arg_types) {
+                    for (arg, type_) in args.iter().zip(arg_types.clone()) {
                         self.next_local_id(arg, type_.into());
                     }
                     let body = self.lower_block(body);
@@ -81,6 +81,7 @@ impl HIRLowerer {
                 } => {
                     let initializer = self.lower_expr(initializer);
                     let global = Global {
+                        sym_name: name.to_string(),
                         id: self.next_global_id(name),
                         type_: initializer.clone().type_,
                         initializer,
@@ -161,11 +162,11 @@ impl HIRLowerer {
                     kind: HirExprKind::If {
                         cond: Box::new(cond_expr),
                         then: HirBlock {
-                            stmts: vec![HirStmt::Break],
+                            stmts: vec![],
                             tail: None,
                         },
                         else_: HirBlock {
-                            stmts: vec![],
+                            stmts: vec![HirStmt::Break],
                             tail: None,
                         },
                     },

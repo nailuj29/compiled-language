@@ -1,3 +1,5 @@
+use cranelift::codegen::ir;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct LocalId(pub usize);
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -13,6 +15,7 @@ pub enum Decl {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Global {
+    pub sym_name: String,
     pub id: GlobalId,
     pub initializer: HirExpr,
     pub type_: Type,
@@ -68,6 +71,16 @@ impl From<&str> for Type {
             "int" => Type::Int,
             "bool" => Type::Bool,
             _ => unreachable!("Parser should not emit this"),
+        }
+    }
+}
+
+impl Into<Option<ir::Type>> for Type {
+    fn into(self) -> Option<ir::Type> {
+        match self {
+            Type::Int => Some(ir::types::I64),
+            Type::Bool => Some(ir::types::I8),
+            _ => None,
         }
     }
 }
