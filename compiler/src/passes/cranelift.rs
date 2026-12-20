@@ -14,12 +14,9 @@ use cranelift::{
 };
 use cranelift_module::{DataDescription, DataId, Linkage, Module};
 
-use crate::{
-    passes::{
-        cranelift::{declarations::DeclaredFunc, translator::FunctionTranslator},
-        hir::types::{Decl, Function, Global, HirExprKind, Type},
-    },
-    scoping::ScopedMap,
+use crate::passes::{
+    cranelift::{declarations::DeclaredFunc, translator::FunctionTranslator},
+    hir::types::{Decl, Function, Global, HirExprKind, Program, Type},
 };
 
 /// Compliles the program provided to it, emitting its results as an object file
@@ -28,7 +25,7 @@ pub struct Compiler {
     ctx: Context,
     module: ObjectModule,
     globals: Vec<DataId>,
-    functions: ScopedMap<String, DeclaredFunc>,
+    functions: Vec<DeclaredFunc>,
 }
 
 impl Compiler {
@@ -52,7 +49,7 @@ impl Compiler {
             ctx: module.make_context(),
             module,
             globals: vec![],
-            functions: ScopedMap::new(),
+            functions: vec![],
         }
     }
 
@@ -137,7 +134,7 @@ impl Compiler {
 
                 let declared_func = DeclaredFunc { id: func_id, sig };
 
-                self.functions.declare_value(name, declared_func);
+                self.functions.push(declared_func);
             }
         }
     }
@@ -145,12 +142,10 @@ impl Compiler {
     /// Defines a function, emitting its code into the module
     pub fn define_function(&mut self, func: Function) {
         let mut variables = vec![];
-        self.functions.push_new_scope();
 
         self.ctx.clear();
         self.ctx.func.name = UserFuncName::testcase(func.name.clone());
-        let declared_func = self.functions.get_value(func.name.as_str()).unwrap(); // Will always be declared
-        let func_id = declared_func.id;
+        let declared_func = self.functions[func.id.0].clone(); // Will always be declared
         self.ctx.func.signature = declared_func.sig.clone();
 
         let builder = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_context);
@@ -159,7 +154,7 @@ impl Compiler {
             &mut self.module,
             &mut variables,
             &mut self.globals,
-            &mut self.functions,
+            &self.functions,
         );
 
         let entry = translator.builder.create_block();
@@ -196,7 +191,9 @@ impl Compiler {
             .builder
             .finalize(translator.module.target_config());
 
-        self.module.define_function(func_id, &mut self.ctx).unwrap();
+        self.module
+            .define_function(declared_func.id, &mut self.ctx)
+            .unwrap();
 
         #[cfg(debug_assertions)]
         println!(
@@ -206,16 +203,17 @@ impl Compiler {
     }
 
     /// Compiles an entire program, and all its functions
-    pub fn compile_program(&mut self, parsed_program: Vec<Decl>) {
-        for decl in parsed_program.clone() {
-            self.declare(decl);
+    pub fn compile_program(&mut self, program: Program) {
+        for global in program.globals.clone() {
+            self.declare(Decl::Global(global));
         }
 
-        for decl in parsed_program {
-            match decl {
-                Decl::Func(func) => self.define_function(func),
-                _ => {}
-            }
+        for func in program.functions.clone() {
+            self.declare(Decl::Func(func));
+        }
+
+        for func in program.functions {
+            self.define_function(func);
         }
     }
 

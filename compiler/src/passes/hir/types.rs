@@ -37,6 +37,17 @@ pub struct Function {
     pub body: HirBlock,
 }
 
+pub struct Program {
+    pub globals: Vec<Global>,
+    pub functions: Vec<Function>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FuncSig {
+    pub param_types: Vec<Type>,
+    pub return_type: Option<Type>,
+}
+
 /// Metadata for a local variable within a function.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Local {
@@ -120,6 +131,7 @@ pub enum HirExprKind {
         then: HirBlock,
         else_: HirBlock,
     },
+    Call(FuncId, Vec<HirExpr>),
 }
 
 /// The specific binary operation

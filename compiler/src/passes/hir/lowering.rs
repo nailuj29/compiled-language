@@ -8,9 +8,12 @@ use crate::{passes::hir::types::*, scoping::ScopedMap};
 pub struct HIRLowerer {
     scopes: ScopedMap<String, LocalId>,
     locals: Vec<Local>,
-    pub globals_data: Vec<Global>,
+
     globals: HashMap<String, GlobalId>,
-    pub functions: HashMap<String, FuncId>,
+    pub global_types: Vec<Type>,
+
+    functions: HashMap<String, FuncId>,
+    pub function_sigs: Vec<FuncSig>,
 }
 
 impl HIRLowerer {
@@ -19,15 +22,16 @@ impl HIRLowerer {
         Self {
             scopes: ScopedMap::new(),
             locals: vec![],
-            globals_data: vec![],
             globals: HashMap::new(),
+            global_types: vec![],
             functions: HashMap::new(),
+            function_sigs: vec![],
         }
     }
 
     /// Gets the next global ID and declares it in the globals map.
     fn next_global_id(&mut self, name: &str) -> GlobalId {
-        let id = GlobalId(self.globals_data.len());
+        let id = GlobalId(self.global_types.len());
 
         self.globals.insert(name.to_string(), id);
 
@@ -36,7 +40,7 @@ impl HIRLowerer {
 
     /// Gets the next global ID and declares it in the functions map.
     fn next_func_id(&mut self, name: &str) -> FuncId {
-        let id = FuncId(self.functions.iter().count());
+        let id = FuncId(self.function_sigs.len());
 
         self.functions.insert(name.to_string(), id);
 
@@ -53,15 +57,44 @@ impl HIRLowerer {
         id
     }
 
-    /// Lowers a progam into its list of Decls
-    pub fn lower_program(&mut self, program: Vec<Stmt>) -> Vec<Decl> {
-        let mut decls = vec![];
+    fn declare_all(&mut self, program: Vec<Stmt>) {
+        for decl in program {
+            match decl {
+                Stmt::FunctionDecl {
+                    name,
+                    return_type,
+                    arg_types,
+                    ..
+                } => {
+                    self.next_func_id(name);
+                    let param_types = arg_types.iter().map(|&ty| ty.into()).collect();
+                    let return_type = return_type.map(|ty| ty.into());
+
+                    self.function_sigs.push(FuncSig {
+                        param_types,
+                        return_type,
+                    });
+                }
+                Stmt::VarDecl { name, type_, .. } => {
+                    self.next_global_id(name);
+                    self.global_types.push(type_.map(|ty| ty.into()).unwrap());
+                }
+                _ => unreachable!("Parser won't emit these at the top level"),
+            }
+        }
+    }
+
+    /// Lowers a progam into HIR
+    pub fn lower_program(&mut self, program: Vec<Stmt>) -> Program {
+        let mut globals = vec![];
+        let mut functions = vec![];
+        self.declare_all(program.clone());
 
         for decl in program {
             self.scopes = ScopedMap::new();
             self.locals = vec![];
 
-            decls.push(match decl {
+            match decl {
                 Stmt::FunctionDecl {
                     name,
                     return_type,
@@ -73,14 +106,14 @@ impl HIRLowerer {
                         self.next_local_id(arg, type_.into());
                     }
                     let body = self.lower_block(body);
-                    Decl::Func(Function {
-                        id: self.next_func_id(name),
+                    functions.push(Function {
+                        id: self.functions.get(name).copied().unwrap(),
                         name: name.to_owned(),
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.into()),
                         locals: std::mem::take(&mut self.locals),
                         body,
-                    })
+                    });
                 }
                 Stmt::VarDecl {
                     name, initializer, ..
@@ -88,18 +121,17 @@ impl HIRLowerer {
                     let initializer = self.lower_expr(initializer);
                     let global = Global {
                         sym_name: name.to_string(),
-                        id: self.next_global_id(name),
+                        id: self.globals.get(name).copied().unwrap(),
                         type_: initializer.clone().type_,
                         initializer,
                     };
-                    self.globals_data.push(global.clone());
-                    Decl::Global(global)
+                    globals.push(global);
                 }
                 _ => unreachable!("Parser won't emit these at the top level"),
-            })
+            }
         }
 
-        decls
+        Program { globals, functions }
     }
 
     /// Lowers a group of AST statements into an HirBlock
@@ -207,10 +239,9 @@ impl HIRLowerer {
                 AssignLhs::Local(lid) => {
                     (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
                 }
-                AssignLhs::Global(gid) => (
-                    HirExprKind::Global(gid),
-                    self.globals_data[gid.0].type_.clone(),
-                ),
+                AssignLhs::Global(gid) => {
+                    (HirExprKind::Global(gid), self.global_types[gid.0].clone())
+                }
             },
             Expr::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
             Expr::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
@@ -249,6 +280,29 @@ impl HIRLowerer {
                 };
 
                 (HirExprKind::Binary(op, Box::new(lhs), Box::new(rhs)), type_)
+            }
+            Expr::Call(callee, args) => {
+                let (func_id, sig) = if let Expr::Name(name) = *callee {
+                    let id = self.functions.get(name).unwrap();
+                    (*id, self.function_sigs[id.0].clone())
+                } else {
+                    unimplemented!("Functions can only be referred to by name for now");
+                };
+
+                let mut lowered_args = vec![];
+
+                assert_eq!(args.len(), sig.param_types.len());
+
+                for (arg, type_) in args.into_iter().zip(sig.param_types) {
+                    let lowered_arg = self.lower_expr(arg);
+                    assert!(lowered_arg.type_ == type_);
+                    lowered_args.push(lowered_arg);
+                }
+
+                (
+                    HirExprKind::Call(func_id, lowered_args),
+                    sig.return_type.unwrap_or(Type::Void),
+                )
             }
         };
 
@@ -305,5 +359,19 @@ mod test {
         };
         let mut lowerer = HIRLowerer::new();
         let _ = lowerer.lower_stmt(stmt);
+    }
+
+    #[test]
+    #[should_panic]
+    fn function_must_have_correct_params() {
+        let program = parser::parse(
+            r#"func test(a: int, b: int) -> int
+            return a + b
+func test2()
+    return test()"#,
+        )
+        .unwrap();
+        let mut lowerer = HIRLowerer::new();
+        let _ = lowerer.lower_program(program);
     }
 }

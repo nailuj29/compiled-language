@@ -10,12 +10,9 @@ use cranelift::{
 };
 use cranelift_module::{DataDescription, DataId, Module};
 
-use crate::{
-    passes::{
-        cranelift::declarations::DeclaredFunc,
-        hir::types::{AssignLhs, BinOp, HirExpr, HirExprKind, HirStmt, IntCompKind, UnOp},
-    },
-    scoping::ScopedMap,
+use crate::passes::{
+    cranelift::declarations::DeclaredFunc,
+    hir::types::{AssignLhs, BinOp, HirExpr, HirExprKind, HirStmt, IntCompKind, UnOp},
 };
 
 /// A utility struct to compile a single function, temporarily taking ownership of the Compiler's fields
@@ -24,8 +21,7 @@ pub struct FunctionTranslator<'a> {
     pub module: &'a mut ObjectModule,
     pub globals: &'a mut Vec<DataId>,
     pub variables: &'a mut Vec<Variable>,
-    #[allow(dead_code)]
-    pub functions: &'a mut ScopedMap<String, DeclaredFunc>,
+    pub functions: &'a Vec<DeclaredFunc>,
     has_terminator: bool,
     declared_data_ids: HashMap<DataId, GlobalValue>,
     loops: Vec<(Block, Block)>,
@@ -38,7 +34,7 @@ impl<'a> FunctionTranslator<'a> {
         module: &'a mut ObjectModule,
         variables: &'a mut Vec<Variable>,
         globals: &'a mut Vec<DataId>,
-        functions: &'a mut ScopedMap<String, DeclaredFunc>,
+        functions: &'a Vec<DeclaredFunc>,
     ) -> Self {
         Self {
             builder,
@@ -268,6 +264,23 @@ impl<'a> FunctionTranslator<'a> {
                 } else {
                     None
                 };
+            }
+
+            HirExprKind::Call(func, args) => {
+                let func = self.functions[func.0].clone();
+                let arg_values = args
+                    .into_iter()
+                    .map(|arg| self.compile_expr(arg).unwrap())
+                    .collect::<Vec<Value>>()
+                    .into_boxed_slice();
+                let func_ref = self.module.declare_func_in_func(func.id, self.builder.func);
+                let inst = self.builder.ins().call(func_ref, &arg_values);
+                let results = self.builder.inst_results(inst);
+                if results.len() == 0 {
+                    return None;
+                } else {
+                    results[0]
+                }
             }
 
             // A boolean simply maps to a cranelift 1 or 0 (i8) but is not a number in the code
