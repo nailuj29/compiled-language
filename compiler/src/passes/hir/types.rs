@@ -37,11 +37,14 @@ pub struct Function {
     pub body: HirBlock,
 }
 
+/// A lowered program consisting of all defined globals and all defined functions
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Program {
     pub globals: Vec<Global>,
     pub functions: Vec<Function>,
 }
 
+/// The signature of a function
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FuncSig {
     pub param_types: Vec<Type>,
