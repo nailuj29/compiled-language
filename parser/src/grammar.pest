@@ -2,7 +2,7 @@ WHITESPACE = _{ " " | "\t" }
 
 expr = { atom ~ (op ~ atom)* }
 
-atom = _{ unary_minus? ~ primary }
+atom = _{ unary_minus? ~ primary ~ call? }
 
 primary = _{ int_literal | bool_literal | string_literal | "(" ~ expr ~ ")" | name }
 
@@ -21,11 +21,13 @@ block = ${
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
 type = @{ int | bool | string } // Custom types not yet allowed
 
-arglist = { (name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)*)? }
+paramlist = { (name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)*)? }
+arglist = _{ (expr ~ ("," ~ expr)*)? }
+call = { "(" ~ arglist ~ ")" }
 
 decl = _{ func_decl | var_decl }
 
-func_decl = { func ~ name ~ "(" ~ arglist ~ ")" ~ ("->" ~ type)? ~ block }
+func_decl = { func ~ name ~ "(" ~ paramlist ~ ")" ~ ("->" ~ type)? ~ block }
 var_decl = !{ var ~ name ~ (":" ~ type)? ~ "=" ~ expr }
 
 stmt = _{ assign_stmt | return_stmt | if_stmt | var_decl | expr_stmt | while_loop }

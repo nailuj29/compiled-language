@@ -15,6 +15,8 @@ pub enum Expr<'src> {
     UnaryNegate(Box<Expr<'src>>),
     /// A variable usage.
     Name(&'src str),
+    /// A function call.
+    Call(Box<Expr<'src>>, Vec<Expr<'src>>),
 }
 
 /// An arbitrary binary operation.
