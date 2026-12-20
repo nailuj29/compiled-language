@@ -160,6 +160,8 @@ fn parse_stmt(pair: Pair<Rule>) -> Stmt {
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
         Rule::while_loop => parse_while_loop(pair.into_inner()),
         Rule::var_decl => parse_var_decl(pair.into_inner()),
+        Rule::break_stmt => Stmt::Break,
+        Rule::continue_stmt => Stmt::Continue,
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
     }
 }

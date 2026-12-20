@@ -218,6 +218,8 @@ impl HIRLowerer {
 
                 HirStmt::Loop(body)
             }
+            Stmt::Break => HirStmt::Break,
+            Stmt::Continue => HirStmt::Continue,
             _ => unreachable!("Parser should not allow this at this scope"),
         }
     }

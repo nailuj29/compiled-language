@@ -30,7 +30,7 @@ decl = _{ func_decl | var_decl }
 func_decl = { func ~ name ~ "(" ~ paramlist ~ ")" ~ ("->" ~ type)? ~ block }
 var_decl = !{ var ~ name ~ (":" ~ type)? ~ "=" ~ expr }
 
-stmt = _{ assign_stmt | return_stmt | if_stmt | var_decl | expr_stmt | while_loop }
+stmt = _{ assign_stmt | return_stmt | if_stmt | var_decl | expr_stmt | while_loop | break_stmt | continue_stmt }
 
 assign_lhs = _{ name }
 
@@ -39,6 +39,8 @@ return_stmt = !{ return ~ expr? }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
 while_loop = !{ while ~ expr ~ block }
 assign_stmt = !{ assign_lhs ~ "=" ~ expr }
+break_stmt = !{ break }
+continue_stmt = !{ continue }
 else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
 op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne }
@@ -54,7 +56,8 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string) ~ !(ASCII_ALPHANUMERIC | "_") }
+keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string | break | continue)
+    ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
@@ -66,5 +69,7 @@ false = _{ "false" }
 var = _{ "var" }
 string = _{ "string" }
 while = _{ "while" }
+break = _{ "break" }
+continue = _{ "continue" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }

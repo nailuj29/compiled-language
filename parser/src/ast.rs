@@ -78,4 +78,8 @@ pub enum Stmt<'src> {
     },
     /// A variable assignment
     Assignment(&'src str, Expr<'src>),
+    /// Exits out of a loop
+    Break,
+    /// Jumps to the next iteration of a loop
+    Continue,
 }
