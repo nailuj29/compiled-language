@@ -8,7 +8,7 @@ use cranelift::{
     frontend::{FunctionBuilder, Variable},
     object::ObjectModule,
 };
-use cranelift_module::{DataDescription, DataId, Module};
+use cranelift_module::{DataDescription, DataId, Linkage, Module};
 
 use crate::passes::{
     cranelift::declarations::DeclaredFunc,
@@ -274,6 +274,26 @@ impl<'a> FunctionTranslator<'a> {
                     .collect::<Vec<Value>>()
                     .into_boxed_slice();
                 let func_ref = self.module.declare_func_in_func(func.id, self.builder.func);
+                let inst = self.builder.ins().call(func_ref, &arg_values);
+                let results = self.builder.inst_results(inst);
+                if results.len() == 0 {
+                    return None;
+                } else {
+                    results[0]
+                }
+            }
+
+            HirExprKind::BIFCall(name, sig, args) => {
+                let func_id = self
+                    .module
+                    .declare_function(name.as_str(), Linkage::Import, &sig)
+                    .unwrap();
+                let arg_values = args
+                    .into_iter()
+                    .map(|arg| self.compile_expr(arg).unwrap())
+                    .collect::<Vec<Value>>()
+                    .into_boxed_slice();
+                let func_ref = self.module.declare_func_in_func(func_id, self.builder.func);
                 let inst = self.builder.ins().call(func_ref, &arg_values);
                 let results = self.builder.inst_results(inst);
                 if results.len() == 0 {

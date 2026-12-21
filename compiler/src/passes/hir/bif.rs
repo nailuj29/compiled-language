@@ -1,0 +1,26 @@
+use std::{collections::HashMap, sync::LazyLock};
+
+use crate::passes::hir::types::{FuncSig, Type};
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BIFDescriptor {
+    pub link_name: String,
+    pub sig: FuncSig,
+}
+
+pub static BIFS: LazyLock<HashMap<String, BIFDescriptor>> = LazyLock::new(|| {
+    let mut map = HashMap::new();
+
+    map.insert(
+        "print".to_string(),
+        BIFDescriptor {
+            link_name: "__bif_print".to_string(),
+            sig: FuncSig {
+                param_types: vec![Type::String],
+                return_type: None,
+            },
+        },
+    );
+
+    map
+});

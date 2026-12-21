@@ -1,4 +1,4 @@
-use cranelift::codegen::ir;
+use cranelift::codegen::ir::{self, Signature};
 
 /// The ID of a local variable used in a function.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -135,6 +135,7 @@ pub enum HirExprKind {
         else_: HirBlock,
     },
     Call(FuncId, Vec<HirExpr>),
+    BIFCall(String, Signature, Vec<HirExpr>),
 }
 
 /// The specific binary operation

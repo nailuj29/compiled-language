@@ -1,0 +1,8 @@
+# Zig build artifacts and caches
+.zig-cache/
+zig-cache/
+zig-out/
+zig-pkg/
+
+# Compiled object files
+*.o

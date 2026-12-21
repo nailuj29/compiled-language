@@ -1,8 +1,18 @@
 use std::collections::HashMap;
 
+use cranelift::codegen::{
+    ir::{self, AbiParam, Signature},
+    isa::CallConv,
+};
 use parser::ast::{self, Expr, Stmt};
 
-use crate::{passes::hir::types::*, scoping::ScopedMap};
+use crate::{
+    passes::hir::{
+        bif::BIFS,
+        types::{HirExprKind::BIFCall, *},
+    },
+    scoping::ScopedMap,
+};
 
 /// A struct of the required data to lower a program from an AST to HIR.
 pub struct HIRLowerer {
@@ -285,8 +295,33 @@ impl HIRLowerer {
             }
             Expr::Call(callee, args) => {
                 let (func_id, sig) = if let Expr::Name(name) = *callee {
-                    let id = self.functions.get(name).unwrap();
-                    (*id, self.function_sigs[id.0].clone())
+                    if let Some(&id) = self.functions.get(name) {
+                        (id, self.function_sigs[id.0].clone())
+                    } else {
+                        let bif_desc = BIFS.get(name).unwrap();
+                        let mut lowered_args = vec![];
+                        let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
+
+                        if let Some(ret_type) = bif_desc.sig.return_type.clone() {
+                            let cl_type: Option<ir::Type> = ret_type.into();
+                            sig.returns.push(AbiParam::new(cl_type.unwrap()));
+                        }
+
+                        assert_eq!(args.len(), bif_desc.sig.param_types.len());
+
+                        for (arg, type_) in args.into_iter().zip(bif_desc.sig.param_types.clone()) {
+                            let lowered_arg = self.lower_expr(arg);
+                            assert!(lowered_arg.type_ == type_);
+                            lowered_args.push(lowered_arg);
+                            let cl_type: Option<ir::Type> = type_.into();
+                            sig.params.push(AbiParam::new(cl_type.unwrap()));
+                        }
+
+                        return HirExpr {
+                            type_: bif_desc.sig.return_type.clone().unwrap_or(Type::Void),
+                            kind: BIFCall(bif_desc.link_name.clone(), sig, lowered_args),
+                        };
+                    }
                 } else {
                     unimplemented!("Functions can only be referred to by name for now");
                 };
