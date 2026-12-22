@@ -1,6 +1,6 @@
 const std = @import("std");
 
-extern fn main() callconv(.c) void;
+extern fn __entry() callconv(.c) void;
 
 pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
     const argc = sp[0];
@@ -9,6 +9,6 @@ pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
 
     // TODO: Init GC, etc
 
-    main();
+    __entry();
     std.os.linux.exit_group(0);
 }

@@ -39,6 +39,10 @@ impl HIRLowerer {
         }
     }
 
+    fn mangle(mod_name: &str, name: &str) -> String {
+        return format!("__{}{mod_name}{}{name}", mod_name.len(), name.len());
+    }
+
     /// Gets the next global ID and declares it in the globals map.
     fn next_global_id(&mut self, name: &str) -> GlobalId {
         let id = GlobalId(self.global_types.len());
@@ -95,7 +99,7 @@ impl HIRLowerer {
     }
 
     /// Lowers a progam into HIR
-    pub fn lower_program(&mut self, program: Vec<Stmt>) -> Program {
+    pub fn lower_program(&mut self, mod_name: &str, program: Vec<Stmt>) -> Program {
         let mut globals = vec![];
         let mut functions = vec![];
         self.declare_all(program.clone());
@@ -118,7 +122,11 @@ impl HIRLowerer {
                     let body = self.lower_block(body);
                     functions.push(Function {
                         id: self.functions.get(name).copied().unwrap(),
-                        name: name.to_owned(),
+                        name: if name == "main" {
+                            "__entry".to_string()
+                        } else {
+                            HIRLowerer::mangle(mod_name, name)
+                        },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.into()),
                         locals: std::mem::take(&mut self.locals),
@@ -409,6 +417,6 @@ func test2()
         )
         .unwrap();
         let mut lowerer = HIRLowerer::new();
-        let _ = lowerer.lower_program(program);
+        let _ = lowerer.lower_program("main", program);
     }
 }
