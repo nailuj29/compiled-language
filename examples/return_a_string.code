@@ -1,2 +1,5 @@
 func returnHello() -> string
     return "hello"
+
+func main()
+    println(returnHello())

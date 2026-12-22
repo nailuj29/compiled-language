@@ -16,6 +16,8 @@ pub fn build(b: *std.Build) void {
         .root_module = rt_mod,
     });
 
+    lib.bundle_compiler_rt = true;
+
     const init = b.addObject(.{
         .name = "init",
         .root_module = b.createModule(.{

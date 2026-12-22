@@ -22,5 +22,27 @@ pub static BIFS: LazyLock<HashMap<String, BIFDescriptor>> = LazyLock::new(|| {
         },
     );
 
+    map.insert(
+        "println".to_string(),
+        BIFDescriptor {
+            link_name: "__bif_println".to_string(),
+            sig: FuncSig {
+                param_types: vec![Type::String],
+                return_type: None,
+            },
+        },
+    );
+
+    map.insert(
+        "printInt".to_string(),
+        BIFDescriptor {
+            link_name: "__bif_printInt".to_string(),
+            sig: FuncSig {
+                param_types: vec![Type::Int],
+                return_type: None,
+            },
+        },
+    );
+
     map
 });

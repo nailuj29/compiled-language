@@ -5,3 +5,12 @@ func setGlobal(val: int)
 
 func getGlobal() -> int
     return global
+
+func main()
+    println("Setting global to 42...")
+    setGlobal(42)
+    print("global = ")
+    printInt(global)
+    println("")
+    print("getGlobal() = ")
+    printInt(getGlobal())

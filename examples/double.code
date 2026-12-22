@@ -3,3 +3,7 @@ func add(a: int, b: int) -> int
 
 func doubleNumber(a: int) -> int
     return add(a, a)
+
+func main()
+    print("21 doubled is: ")
+    printInt(doubleNumber(21))
