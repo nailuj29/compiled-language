@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, process::Command};
 
 use clap::{Parser, Subcommand};
 use compiler::{Compiler, HIRLowerer};
@@ -16,6 +16,9 @@ enum Commands {
     Build {
         /// The source code file
         file: PathBuf,
+        /// The path to the runtime
+        #[arg(long, default_value = "./runtime/zig-out")]
+        rt_path: String,
     },
 }
 
@@ -23,20 +26,39 @@ fn main() {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Build { file } => {
+        Commands::Build { file, rt_path } => {
             let bytes = fs::read(&file).unwrap();
             let code = str::from_utf8(&bytes).unwrap();
             let ast = parser::parse(code).unwrap();
 
             let mut lowerer = HIRLowerer::new();
 
-            let hir = lowerer.lower_program(ast);
+            let file_name = file.iter().last().unwrap();
+            let real_name = file_name.to_str().unwrap().split(".").next().unwrap();
+            let hir = lowerer.lower_program(real_name, ast);
 
             let mut compiler = Compiler::new();
             compiler.compile_program(hir);
-            let file_name = file.iter().last().unwrap();
-            let real_name = file_name.to_str().unwrap().split(".").next().unwrap();
-            compiler.emit_object(&(real_name.to_owned() + ".o"));
+            let obj = &(real_name.to_owned() + ".o");
+            compiler.emit_object(obj);
+
+            let link_result = Command::new("ld")
+                .args([
+                    "-no-pie",
+                    "-static",
+                    obj,
+                    &format!("{rt_path}/init.o"),
+                    "-lrt",
+                    &format!("-L{rt_path}/lib"),
+                    "-o",
+                    real_name,
+                ])
+                .output()
+                .unwrap();
+            if !link_result.status.success() {
+                let stderr = String::from_utf8_lossy(&link_result.stderr);
+                eprintln!("Linker error: {stderr}");
+            }
         }
     }
 }
