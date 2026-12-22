@@ -1,3 +1,2 @@
-func main() -> int
+func main()
     print("Hello, world!")
-    return 0

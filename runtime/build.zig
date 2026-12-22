@@ -16,7 +16,21 @@ pub fn build(b: *std.Build) void {
         .root_module = rt_mod,
     });
 
+    const init = b.addObject(.{
+        .name = "init",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/init.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+
+    const filename = "init.o"; // TODO: make this support windows too
+
+    const install_init = b.addInstallFile(init.getEmittedBin(), filename);
+
     b.installArtifact(lib);
+    b.getInstallStep().dependOn(&install_init.step);
 
     const tests = b.addTest(.{
         .root_module = rt_mod,
