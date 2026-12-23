@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use cranelift::codegen::{
-    ir::{self, AbiParam, Signature},
+    ir::{self, AbiParam, Signature, types},
     isa::CallConv,
 };
 use parser::ast::{self, Expr, Stmt};
@@ -282,7 +282,23 @@ impl HIRLowerer {
 
                 assert!(lhs.type_ == rhs.type_); // TODO: Errors
                 let op = match op {
-                    ast::BinOp::Add => BinOp::IntAdd,
+                    ast::BinOp::Add => {
+                        if lhs.type_ == Type::String {
+                            let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.returns.push(AbiParam::new(types::I64));
+                            return HirExpr {
+                                type_: Type::String,
+                                kind: HirExprKind::BIFCall(
+                                    "__op_string__plus".to_string(),
+                                    sig,
+                                    vec![lhs, rhs],
+                                ),
+                            };
+                        }
+                        BinOp::IntAdd
+                    }
                     ast::BinOp::Sub => BinOp::IntSub,
                     ast::BinOp::Mul => BinOp::IntMul,
                     ast::BinOp::Div => BinOp::IntSDiv,

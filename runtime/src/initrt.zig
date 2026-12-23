@@ -1,14 +1,39 @@
 const std = @import("std");
+const elf = std.elf;
+const linux = std.os.linux;
 
 extern fn __entry() callconv(.c) void;
+
+pub var allocator: std.mem.Allocator = undefined;
+
+fn getauxvalImpl(index: usize) callconv(.c) usize {
+    const auxv = linux.elf_aux_maybe orelse return 0;
+    var i: usize = 0;
+    while (auxv[i].a_type != elf.AT.NULL) : (i += 1) {
+        if (auxv[i].a_type == index) return auxv[i].a_un.a_val;
+    }
+    return 0;
+}
+
+comptime {
+    @export(&getauxvalImpl, .{ .name = "getauxval", .linkage = .weak });
+}
 
 pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
     const argc = sp[0];
     const argv: [*][*:0]u8 = @ptrCast(sp + 1);
-    _ = .{ argc, argv };
 
+    // Skip argv + its NULL terminator, then scan envp + its NULL terminator to reach auxv.
+    const envp: [*:null]?[*:0]u8 = @ptrCast(@alignCast(argv + argc + 1));
+    var envp_len: usize = 0;
+    while (envp[envp_len] != null) : (envp_len += 1) {}
+
+    linux.elf_aux_maybe = @ptrCast(@alignCast(envp + envp_len + 1));
+
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    allocator = arena.allocator();
     // TODO: Init GC, etc
 
     __entry();
-    std.os.linux.exit_group(0);
+    linux.exit_group(0);
 }

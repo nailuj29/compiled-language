@@ -1,10 +1,7 @@
 const std = @import("std");
 const linux = std.os.linux;
 
-pub const String = extern struct {
-    len: u64,
-    ptr: [*]const u8,
-};
+const String = @import("./strings.zig").String;
 
 fn writeAll(fd: linux.fd_t, bytes: []const u8) void {
     var offset: usize = 0;
