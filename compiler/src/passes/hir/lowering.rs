@@ -302,7 +302,23 @@ impl HIRLowerer {
                     ast::BinOp::Sub => BinOp::IntSub,
                     ast::BinOp::Mul => BinOp::IntMul,
                     ast::BinOp::Div => BinOp::IntSDiv,
-                    ast::BinOp::Eq => BinOp::IntCompare(IntCompKind::Eq),
+                    ast::BinOp::Eq => {
+                        if lhs.type_ == Type::String {
+                            let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.returns.push(AbiParam::new(types::I8));
+                            return HirExpr {
+                                type_: Type::Bool,
+                                kind: HirExprKind::BIFCall(
+                                    "__op_string__eq".to_string(),
+                                    sig,
+                                    vec![lhs, rhs],
+                                ),
+                            };
+                        }
+                        BinOp::IntCompare(IntCompKind::Eq)
+                    }
                     ast::BinOp::Ne => BinOp::IntCompare(IntCompKind::Ne),
                     ast::BinOp::Le => BinOp::IntCompare(IntCompKind::Le),
                     ast::BinOp::Lt => BinOp::IntCompare(IntCompKind::Lt),

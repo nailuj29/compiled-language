@@ -60,3 +60,11 @@ pub fn allocMany(comptime T: type, size: usize) [*]T {
 
     return data.ptr;
 }
+
+pub export fn allocRaw(size: usize) callconv(.c) *anyopaque {
+    return allocMany(u8, size);
+}
+
+comptime {
+    @export(&allocRaw, .{ .name = "__new" });
+}

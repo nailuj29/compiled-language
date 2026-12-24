@@ -1,0 +1,6 @@
+func main()
+    if "hello" == "world"
+        println("Impossible")
+
+    if "hello" == "hello"
+        println("hello is in fact hello")
