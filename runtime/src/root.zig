@@ -1,11 +1,15 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-// pub const panic = std.debug.no_panic;
-//
-// pub const std_options: std.Options = .{
-//     .unexpected_error_tracing = false,
-// };
+pub const panic = if (builtin.mode == .debug)
+    std.debug.FullPanic(std.debug.defaultPanic)
+else
+    std.debug.no_panic;
+
+pub const std_options: std.Options = .{
+    .unexpected_error_tracing = builtin.mode == .debug,
+    .allow_stack_tracing = builtin.mode == .debug,
+};
 
 pub const io = @import("io.zig");
 pub const initrt = @import("initrt.zig");
