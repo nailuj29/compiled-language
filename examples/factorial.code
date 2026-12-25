@@ -6,3 +6,4 @@ func fac(n: int) -> int
 func main()
     print("10! = ")
     printInt(fac(10))
+    println("")
