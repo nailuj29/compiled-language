@@ -44,6 +44,14 @@ pub fn init(stk_base: usize) void {
 
 /// Allocates a certain number of bytes using the GC
 fn allocBytes(size: usize) []align(GC_ALIGN.toByteUnits()) u8 {
+    if (allocated_memory > gc_max) {
+        collect();
+    }
+
+    if (allocated_memory > gc_max) {
+        gc_max *= GC_FACTOR;
+    }
+
     var header = allocator.create(GCAllocation) catch @panic("OOM");
     header.marked = false;
     header.next = gc_root.next;

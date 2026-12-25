@@ -1,0 +1,5 @@
+func main()
+    var i = 0
+    while i < 10000000
+        "a" + "b"
+        i = i + 1
