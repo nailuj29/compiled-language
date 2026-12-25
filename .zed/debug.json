@@ -1,0 +1,30 @@
+[
+  {
+    "label": "Debug CLI: run current file",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "build": {
+      "command": "cargo",
+      "args": ["build", "--bin", "cli"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/target/debug/cli",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "args": ["run", "$ZED_FILE"],
+    "sourceLanguages": ["rust"]
+  },
+  {
+    "label": "Debug CLI: build current file",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "build": {
+      "command": "cargo",
+      "args": ["build", "--bin", "cli"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/target/debug/cli",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "args": ["build", "$ZED_FILE"],
+    "sourceLanguages": ["rust"]
+  }
+]
