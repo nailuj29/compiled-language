@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const gc = @import("./gc.zig");
 const elf = std.elf;
 const linux = std.os.linux;
 
@@ -10,6 +11,7 @@ var gpa: std.heap.SafeAllocator = .init(
     if (builtin.mode == .debug) .{} else .{ .stack_trace_frames = 0 },
 );
 pub var allocator: std.mem.Allocator = undefined;
+pub var stack_base: usize = undefined;
 
 fn getauxvalImpl(index: usize) callconv(.c) usize {
     const auxv = linux.elf_aux_maybe orelse return 0;
@@ -36,9 +38,13 @@ pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
     linux.elf_aux_maybe = @ptrCast(@alignCast(envp + envp_len + 1));
 
     allocator = gpa.allocator();
+    var a: u8 = undefined;
     // TODO: Init GC, etc
+    gc.init(@intFromPtr(&a));
 
     __entry();
+
+    gc.collect();
 
     _ = gpa.deinit();
 
