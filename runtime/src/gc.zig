@@ -38,6 +38,7 @@ var stack_base: usize = undefined;
 /// Whether or not to print the debug messages when in a debug build
 const GC_DEBUG = false;
 
+/// Initializes the GC with the proper stack base
 pub fn init(stk_base: usize) void {
     stack_base = stk_base;
 }
@@ -68,7 +69,7 @@ fn allocBytes(size: usize) []align(GC_ALIGN.toByteUnits()) u8 {
 /// Allocates a single item using the GC
 pub fn alloc(comptime T: type) *T {
     comptime std.debug.assert(@alignOf(T) <= GC_ALIGN.toByteUnits());
-    if (builtin.mode == .debug and GC_DEBUG) {
+    if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Allocating a {}\n", .{T});
     }
 
@@ -86,7 +87,7 @@ pub fn allocManyAligned(
         const req_align = if (alignment) |a| a.toByteUnits() else @alignOf(T);
         std.debug.assert(req_align <= GC_ALIGN.toByteUnits());
     }
-    if (builtin.mode == .debug and GC_DEBUG) {
+    if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Allocating {} {}s\n", .{ size, T });
     }
 
@@ -109,7 +110,7 @@ pub fn collect() void {
     var a: u8 = undefined;
     const stack_top = @intFromPtr(&a);
     var current = std.mem.alignForward(usize, stack_top, @alignOf(usize));
-    if (builtin.mode == .debug and GC_DEBUG) {
+    if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Stack bounds: 0x{x}..0x{x}\n", .{ stack_top, stack_base });
     }
     while (current < stack_base) {
@@ -126,7 +127,7 @@ fn sweep() void {
     var prev: *GCAllocation = &gc_root;
     while (prev.next) |node| {
         if (!node.marked) {
-            if (builtin.mode == .debug and GC_DEBUG) {
+            if (comptime builtin.mode == .debug and GC_DEBUG) {
                 std.debug.print("GC DEBUG: Freeing allocation address {*}\n", .{node.data.ptr});
             }
             const next = node.next;
@@ -157,12 +158,12 @@ fn findAllocation(addr: usize) ?*GCAllocation {
 /// Visits a single address
 /// TODO: Visit all addresses within allocation as well
 fn visit(addr: usize) void {
-    if (builtin.mode == .debug and GC_DEBUG) {
+    if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Visting address 0x{x}\n", .{addr});
     }
     const allocation = findAllocation(addr);
     if (allocation) |header| {
-        if (builtin.mode == .debug and GC_DEBUG) {
+        if (comptime builtin.mode == .debug and GC_DEBUG) {
             std.debug.print("GC DEBUG: Marking allocation for address 0x{x}\n", .{addr});
         }
         header.marked = true;

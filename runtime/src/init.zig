@@ -9,6 +9,7 @@ comptime {
     }
 }
 
+/// Linux entrypoint. Initializes the stack, then jumps to the runtime initialization routine
 fn _start_linux() callconv(.naked) noreturn {
     switch (builtin.cpu.arch) {
         .x86_64 => asm volatile (

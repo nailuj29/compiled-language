@@ -1,11 +1,13 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+/// Disables panicking on a release build to shrink the binary
 pub const panic = if (builtin.mode == .debug)
     std.debug.FullPanic(std.debug.defaultPanic)
 else
     std.debug.no_panic;
 
+/// Disables error and stack traces on a release build to shrink the binary
 pub const std_options: std.Options = .{
     .unexpected_error_tracing = builtin.mode == .debug,
     .allow_stack_tracing = builtin.mode == .debug,

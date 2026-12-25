@@ -1,11 +1,14 @@
 const gc = @import("./gc.zig");
 const allocator = &@import("./initrt.zig").allocator;
 
+/// A fat pointer to an array of bytes. Not 0-terminated
+/// TODO: include a vtable here
 pub const String = extern struct {
     len: u64,
     ptr: [*]const u8,
 };
 
+/// Concatenates two strings, allocating a new string to the heap
 pub export fn stringConcat(a: *String, b: *String) callconv(.c) *String {
     const newString = gc.alloc(String);
     const newLen = a.len + b.len;
@@ -18,6 +21,7 @@ pub export fn stringConcat(a: *String, b: *String) callconv(.c) *String {
     return newString;
 }
 
+/// Checks if two strings are equal
 pub export fn stringEqual(a: *String, b: *String) callconv(.c) bool {
     if (a.len != b.len) return false;
 
