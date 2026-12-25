@@ -39,11 +39,7 @@ fn main() {
         }
         Commands::Run { file, rt_path } => {
             let exe = build_file(file, rt_path);
-            let run_output = Command::new(format!("./{}", exe.clone())).output().unwrap();
-            if run_output.status.success() {
-                let stdout = String::from_utf8_lossy(&run_output.stdout);
-                println!("{}", stdout.trim());
-            }
+            Command::new(format!("./{}", exe.clone())).status().unwrap();
 
             Command::new("rm")
                 .arg(&(exe.to_owned() + ".o"))

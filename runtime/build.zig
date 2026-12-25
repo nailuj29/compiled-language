@@ -8,6 +8,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .single_threaded = true,
     });
 
     const lib = b.addLibrary(.{
@@ -24,6 +25,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/init.zig"),
             .target = target,
             .optimize = optimize,
+            .single_threaded = true,
         }),
     });
 

@@ -30,10 +30,15 @@ pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
 
     linux.elf_aux_maybe = @ptrCast(@alignCast(envp + envp_len + 1));
 
-    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
-    allocator = arena.allocator();
+    var gpa: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{
+        .stack_trace_frames = 0,
+    });
+    allocator = gpa.allocator();
     // TODO: Init GC, etc
 
     __entry();
+
+    _ = gpa.deinit();
+
     linux.exit_group(0);
 }
