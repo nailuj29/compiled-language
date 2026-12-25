@@ -45,7 +45,7 @@ break_stmt = !{ break }
 continue_stmt = !{ continue }
 else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
-op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne }
+op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne | and | or }
 
 plus = { "+" }
 minus = { "-" }
@@ -58,7 +58,22 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string | break | continue | not)
+keyword = _{ (func
+    | return
+    | int
+    | bool
+    | if
+    | else
+    | true
+    | false
+    | var
+    | while
+    | string
+    | break
+    | continue
+    | not
+    | and
+    | or)
     ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
@@ -74,5 +89,7 @@ while = _{ "while" }
 break = _{ "break" }
 continue = _{ "continue" }
 not = { "not" }
+and = { "and" }
+or = { "or" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }

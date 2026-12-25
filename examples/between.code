@@ -1,0 +1,6 @@
+func between(n: int, start: int, end: int) -> bool
+    return n >= start and n <= end
+
+func main()
+    if between(5, 1, 10)
+        println("5 is between 1 and 10")

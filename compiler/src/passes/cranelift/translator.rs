@@ -58,13 +58,13 @@ impl<'a> FunctionTranslator<'a> {
                 self.compile_expr(expr);
             }
             HirStmt::Return(expr) => {
-                self.has_terminator = true;
                 if let Some(expr) = expr {
                     let val = self.compile_expr(expr).unwrap();
                     self.builder.ins().return_(&[val]);
                 } else {
                     self.builder.ins().return_(&[]);
                 }
+                self.has_terminator = true;
             }
             HirStmt::Loop(body) => {
                 let body_block = self.builder.create_block();

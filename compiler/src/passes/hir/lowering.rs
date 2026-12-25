@@ -355,6 +355,46 @@ impl HIRLowerer {
                     ast::BinOp::Lt => BinOp::IntCompare(IntCompKind::Lt),
                     ast::BinOp::Ge => BinOp::IntCompare(IntCompKind::Ge),
                     ast::BinOp::Gt => BinOp::IntCompare(IntCompKind::Gt),
+                    ast::BinOp::And => {
+                        assert!(lhs.type_ == Type::Bool);
+                        return HirExpr {
+                            type_: Type::Bool,
+                            kind: HirExprKind::If {
+                                cond: Box::new(lhs),
+                                then: HirBlock {
+                                    stmts: vec![],
+                                    tail: Some(Box::new(rhs)),
+                                },
+                                else_: HirBlock {
+                                    stmts: vec![],
+                                    tail: Some(Box::new(HirExpr {
+                                        type_: Type::Bool,
+                                        kind: HirExprKind::BoolLiteral(false),
+                                    })),
+                                },
+                            },
+                        };
+                    }
+                    ast::BinOp::Or => {
+                        assert!(lhs.type_ == Type::Bool);
+                        return HirExpr {
+                            type_: Type::Bool,
+                            kind: HirExprKind::If {
+                                cond: Box::new(lhs),
+                                then: HirBlock {
+                                    stmts: vec![],
+                                    tail: Some(Box::new(HirExpr {
+                                        type_: Type::Bool,
+                                        kind: HirExprKind::BoolLiteral(true),
+                                    })),
+                                },
+                                else_: HirBlock {
+                                    stmts: vec![],
+                                    tail: Some(Box::new(rhs)),
+                                },
+                            },
+                        };
+                    }
                 };
 
                 let type_ = match op {

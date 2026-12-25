@@ -20,6 +20,7 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
 
     PrattParser::new()
         .op(Op::prefix(not))
+        .op(Op::infix(and, Left) | Op::infix(or, Left))
         .op(Op::infix(lt, Left)
             | Op::infix(le, Left)
             | Op::infix(gt, Left)
@@ -61,6 +62,8 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 Rule::ge => BinOp::Ge,
                 Rule::eq => BinOp::Eq,
                 Rule::ne => BinOp::Ne,
+                Rule::and => BinOp::And,
+                Rule::or => BinOp::Or,
                 rule => unreachable!("Expr::parse expected infix op, found {:?}", rule),
             };
             Expr::BinOp(Box::new(lhs), op, Box::new(rhs))

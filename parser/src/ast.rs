@@ -48,6 +48,10 @@ pub enum BinOp {
     Eq,
     /// Not equal to
     Ne,
+    /// Boolean AND
+    And,
+    /// Boolean OR
+    Or,
 }
 
 /// An AST node representing a single parsed statement or declaration.
