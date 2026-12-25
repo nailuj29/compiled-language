@@ -1,7 +1,6 @@
 const allocator = &@import("./initrt.zig").allocator;
 const std = @import("std");
-
-const DEBUG_GC = true;
+const builtin = @import("builtin");
 
 /// A header for a GC allocation
 const GCAllocation = struct {
@@ -32,7 +31,7 @@ const GC_FACTOR = 2;
 
 /// Allocates a single item using the GC
 pub fn alloc(comptime T: type) *T {
-    if (comptime DEBUG_GC) {
+    if (builtin.mode == .debug) {
         std.debug.print("GC DEBUG: Allocating a {}\n", .{T});
     }
 
@@ -57,7 +56,7 @@ pub fn allocManyAligned(
     comptime alignment: ?std.mem.Alignment,
     size: usize,
 ) [*]align(if (alignment) |a| a.toByteUnits() else @alignOf(T)) T {
-    if (comptime DEBUG_GC) {
+    if (builtin.mode == .debug) {
         std.debug.print("GC DEBUG: Allocating {} {}s\n", .{ size, T });
     }
     var header = allocator.create(GCAllocation) catch @panic("OOM");

@@ -196,7 +196,7 @@ impl Compiler {
             .unwrap();
 
         #[cfg(debug_assertions)]
-        println!(
+        eprintln!(
             "GENERATED CLIF:\n\n{}\n==========\n\n",
             self.ctx.func.display()
         );

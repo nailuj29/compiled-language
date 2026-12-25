@@ -1,9 +1,14 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const elf = std.elf;
 const linux = std.os.linux;
 
 extern fn __entry() callconv(.c) void;
 
+var gpa: std.heap.SafeAllocator = .init(
+    std.heap.page_allocator,
+    if (builtin.mode == .debug) .{} else .{ .stack_trace_frames = 0 },
+);
 pub var allocator: std.mem.Allocator = undefined;
 
 fn getauxvalImpl(index: usize) callconv(.c) usize {
@@ -30,9 +35,6 @@ pub export fn __rt_entry_linux(sp: [*]usize) callconv(.c) noreturn {
 
     linux.elf_aux_maybe = @ptrCast(@alignCast(envp + envp_len + 1));
 
-    var gpa: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{
-        .stack_trace_frames = 0,
-    });
     allocator = gpa.allocator();
     // TODO: Init GC, etc
 

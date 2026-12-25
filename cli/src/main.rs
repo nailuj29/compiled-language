@@ -66,7 +66,14 @@ fn build_file(file: PathBuf, rt_path: String) -> String {
     let obj = &(real_name.to_owned() + ".o");
     compiler.emit_object(obj);
 
-    let link_result = Command::new("ld")
+    let mut link_cmd = if cfg!(debug_assertions) {
+        let mut cmd = Command::new("zig");
+        cmd.arg("ld.lld");
+        cmd
+    } else {
+        Command::new("ld")
+    };
+    let link_result = link_cmd
         .args([
             "-no-pie",
             "-static",
