@@ -10,13 +10,19 @@ pub enum Expr<'src> {
     /// An arbitrary binary expression.
     /// Can contain any binary operator, validity will be checked by the type checker.
     BinOp(Box<Expr<'src>>, BinOp, Box<Expr<'src>>),
-    /// The unary negation expression
-    /// TODO: generalize this for more unary operators (i.e. boolean negation)
-    UnaryNegate(Box<Expr<'src>>),
+    /// An arbitrary unary expression.
+    UnOp(UnOp, Box<Expr<'src>>),
     /// A variable usage.
     Name(&'src str),
     /// A function call.
     Call(Box<Expr<'src>>, Vec<Expr<'src>>),
+}
+
+/// An arbitrary unary operation.
+#[derive(Eq, PartialEq, Debug, Clone)]
+pub enum UnOp {
+    Negate,
+    Not,
 }
 
 /// An arbitrary binary operation.

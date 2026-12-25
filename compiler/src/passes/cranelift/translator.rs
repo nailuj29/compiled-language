@@ -183,6 +183,7 @@ impl<'a> FunctionTranslator<'a> {
                 let rhs_value = self.compile_expr(*rhs)?;
                 match op {
                     UnOp::IntNegate => self.builder.ins().ineg(rhs_value),
+                    UnOp::BoolNot => self.builder.ins().bxor_imm_u(rhs_value, 1), // Flip the last bit
                 }
             }
             HirExprKind::Local(lid) => {

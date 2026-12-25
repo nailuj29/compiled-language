@@ -163,6 +163,7 @@ pub enum IntCompKind {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum UnOp {
     IntNegate,
+    BoolNot,
 }
 
 /// A valid left-hand-side of the assign statement

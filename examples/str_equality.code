@@ -4,3 +4,6 @@ func main()
 
     if "hello" == "hello"
         println("hello is in fact hello")
+
+    if "hello" != "world"
+        println("hello is not in fact world")

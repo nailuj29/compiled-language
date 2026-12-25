@@ -268,13 +268,24 @@ impl HIRLowerer {
             Expr::StringLiteral(string) => {
                 (HirExprKind::StringLiteral(string.to_string()), Type::String)
             }
-            Expr::UnaryNegate(rhs) => {
+            Expr::UnOp(op, rhs) => {
                 let rhs = self.lower_expr(*rhs);
-                assert!(rhs.type_ == Type::Int); // TODO: Errors
-                (
-                    HirExprKind::Unary(UnOp::IntNegate, Box::new(rhs.clone())),
-                    rhs.type_,
-                )
+                match op {
+                    ast::UnOp::Negate => {
+                        assert!(rhs.type_ == Type::Int); // TODO: Errors
+                        (
+                            HirExprKind::Unary(UnOp::IntNegate, Box::new(rhs.clone())),
+                            rhs.type_,
+                        )
+                    }
+                    ast::UnOp::Not => {
+                        assert!(rhs.type_ == Type::Bool); // TODO: Errors
+                        (
+                            HirExprKind::Unary(UnOp::BoolNot, Box::new(rhs.clone())),
+                            rhs.type_,
+                        )
+                    }
+                }
             }
             Expr::BinOp(lhs, op, rhs) => {
                 let lhs = self.lower_expr(*lhs);
@@ -319,7 +330,27 @@ impl HIRLowerer {
                         }
                         BinOp::IntCompare(IntCompKind::Eq)
                     }
-                    ast::BinOp::Ne => BinOp::IntCompare(IntCompKind::Ne),
+                    ast::BinOp::Ne => {
+                        if lhs.type_ == Type::String {
+                            let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.params.push(AbiParam::new(types::I64));
+                            sig.returns.push(AbiParam::new(types::I8));
+                            let eq = HirExpr {
+                                type_: Type::Bool,
+                                kind: HirExprKind::BIFCall(
+                                    "__op_string__eq".to_string(),
+                                    sig,
+                                    vec![lhs, rhs],
+                                ),
+                            };
+                            return HirExpr {
+                                type_: Type::Bool,
+                                kind: HirExprKind::Unary(UnOp::BoolNot, Box::new(eq)),
+                            };
+                        }
+                        BinOp::IntCompare(IntCompKind::Ne)
+                    }
                     ast::BinOp::Le => BinOp::IntCompare(IntCompKind::Le),
                     ast::BinOp::Lt => BinOp::IntCompare(IntCompKind::Lt),
                     ast::BinOp::Ge => BinOp::IntCompare(IntCompKind::Ge),

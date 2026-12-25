@@ -2,7 +2,9 @@ WHITESPACE = _{ " " | "\t" }
 
 expr = { atom ~ (op ~ atom)* }
 
-atom = _{ unary_minus? ~ primary ~ call? }
+unary_op = _{ unary_minus | not }
+
+atom = _{ unary_op? ~ primary ~ call? }
 
 primary = _{ int_literal | bool_literal | string_literal | "(" ~ expr ~ ")" | name }
 
@@ -56,7 +58,7 @@ ge = @{ ">=" }
 le = @{ "<=" }
 eq = @{ "==" }
 ne = @{ "!=" }
-keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string | break | continue)
+keyword = _{ (func | return | int | bool | if | else | true | false | var | while | string | break | continue | not)
     ~ !(ASCII_ALPHANUMERIC | "_") }
 func = _{ "func" }
 return = _{ "return" }
@@ -71,5 +73,6 @@ string = _{ "string" }
 while = _{ "while" }
 break = _{ "break" }
 continue = _{ "continue" }
+not = { "not" }
 
 program = _{ SOI ~ ((WHITESPACE* ~ NEWLINE)* ~ decl)* ~ (WHITESPACE* ~ NEWLINE)* ~ EOI }
