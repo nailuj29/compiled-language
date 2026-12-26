@@ -62,6 +62,7 @@ fn allocBytes(size: usize) []align(GC_ALIGN.toByteUnits()) u8 {
     header.data = data;
 
     allocated_memory += data.len;
+    allocated_memory += @sizeOf(GCAllocation);
 
     return data;
 }
@@ -141,6 +142,7 @@ fn sweep() void {
             }
             const next = node.next;
             allocated_memory -= node.data.len;
+            allocated_memory -= @sizeOf(GCAllocation);
             allocator.free(node.data);
             allocator.destroy(node);
             prev.next = next;
