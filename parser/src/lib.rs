@@ -44,6 +44,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
     PRATT_PARSER
         .map_primary(|primary| match primary.as_rule() {
             Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
+            Rule::float_literal => Expr::FloatLiteral(primary.as_str().parse::<f64>().unwrap()),
             Rule::bool_literal => Expr::BoolLiteral(primary.as_str() == "true"),
             Rule::expr => parse_expr(primary.into_inner()),
             Rule::name => Expr::Name(primary.as_str()),
@@ -256,6 +257,22 @@ mod test {
                 Box::new(Expr::IntLiteral(2)),
                 BinOp::Mul,
                 Box::new(Expr::IntLiteral(10)),
+            )),
+        );
+
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_expr_floats() {
+        let parsed = parse_src_expr("2.5 + 2.0 * 10.123").unwrap();
+        let expected = Expr::BinOp(
+            Box::new(Expr::FloatLiteral(2.5)),
+            BinOp::Add,
+            Box::new(Expr::BinOp(
+                Box::new(Expr::FloatLiteral(2.0)),
+                BinOp::Mul,
+                Box::new(Expr::FloatLiteral(10.123)),
             )),
         );
 

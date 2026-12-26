@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use cranelift::{
     codegen::ir::{
-        self, Block, BlockArg, GlobalValue, InstBuilder, MemFlagsData, Value, condcodes::IntCC,
+        self, Block, BlockArg, GlobalValue, InstBuilder, MemFlagsData, Value,
+        condcodes::{FloatCC, IntCC},
         types,
     },
     frontend::{FunctionBuilder, Variable},
@@ -12,7 +13,7 @@ use cranelift_module::{DataDescription, DataId, Linkage, Module};
 
 use crate::passes::{
     cranelift::declarations::DeclaredFunc,
-    hir::types::{AssignLhs, BinOp, HirExpr, HirExprKind, HirStmt, IntCompKind, UnOp},
+    hir::types::{AssignLhs, BinOp, CompKind, HirExpr, HirExprKind, HirStmt, UnOp},
 };
 
 /// A utility struct to compile a single function, temporarily taking ownership of the Compiler's fields
@@ -130,6 +131,7 @@ impl<'a> FunctionTranslator<'a> {
     fn compile_expr(&mut self, expr: HirExpr) -> Option<Value> {
         Some(match expr.kind {
             HirExprKind::IntLiteral(lit) => self.builder.ins().iconst(types::I64, lit),
+            HirExprKind::FloatLiteral(lit) => self.builder.ins().f64const(lit),
             HirExprKind::StringLiteral(str) => {
                 let data = self.generate_string_data(str);
                 let ptr_type = self.module.target_config().pointer_type();
@@ -146,33 +148,67 @@ impl<'a> FunctionTranslator<'a> {
                     BinOp::IntAdd => self.builder.ins().iadd(lhs_value, rhs_value),
                     BinOp::IntSub => self.builder.ins().isub(lhs_value, rhs_value),
                     BinOp::IntMul => self.builder.ins().imul(lhs_value, rhs_value),
-                    BinOp::IntSDiv => self.builder.ins().udiv(lhs_value, rhs_value),
+                    BinOp::IntSDiv => self.builder.ins().sdiv(lhs_value, rhs_value),
+                    BinOp::FloatAdd => self.builder.ins().fadd(lhs_value, rhs_value),
+                    BinOp::FloatSub => self.builder.ins().fsub(lhs_value, rhs_value),
+                    BinOp::FloatMul => self.builder.ins().fmul(lhs_value, rhs_value),
+                    BinOp::FloatDiv => self.builder.ins().fdiv(lhs_value, rhs_value),
                     BinOp::IntCompare(kind) => match kind {
-                        IntCompKind::Eq => {
-                            self.builder.ins().icmp(IntCC::Equal, lhs_value, rhs_value)
-                        }
-                        IntCompKind::Ne => {
+                        CompKind::Eq => self.builder.ins().icmp(IntCC::Equal, lhs_value, rhs_value),
+                        CompKind::Ne => {
                             self.builder
                                 .ins()
                                 .icmp(IntCC::NotEqual, lhs_value, rhs_value)
                         }
-                        IntCompKind::Lt => {
+                        CompKind::Lt => {
                             self.builder
                                 .ins()
                                 .icmp(IntCC::SignedLessThan, lhs_value, rhs_value)
                         }
-                        IntCompKind::Le => self.builder.ins().icmp(
+                        CompKind::Le => self.builder.ins().icmp(
                             IntCC::SignedLessThanOrEqual,
                             lhs_value,
                             rhs_value,
                         ),
-                        IntCompKind::Gt => {
+                        CompKind::Gt => {
                             self.builder
                                 .ins()
                                 .icmp(IntCC::SignedGreaterThan, lhs_value, rhs_value)
                         }
-                        IntCompKind::Ge => self.builder.ins().icmp(
+                        CompKind::Ge => self.builder.ins().icmp(
                             IntCC::SignedGreaterThanOrEqual,
+                            lhs_value,
+                            rhs_value,
+                        ),
+                    },
+                    BinOp::FloatCompare(kind) => match kind {
+                        CompKind::Eq => {
+                            self.builder
+                                .ins()
+                                .fcmp(FloatCC::Equal, lhs_value, rhs_value)
+                        }
+                        CompKind::Ne => {
+                            self.builder
+                                .ins()
+                                .fcmp(FloatCC::NotEqual, lhs_value, rhs_value)
+                        }
+                        CompKind::Lt => {
+                            self.builder
+                                .ins()
+                                .fcmp(FloatCC::LessThan, lhs_value, rhs_value)
+                        }
+                        CompKind::Le => {
+                            self.builder
+                                .ins()
+                                .fcmp(FloatCC::LessThanOrEqual, lhs_value, rhs_value)
+                        }
+                        CompKind::Gt => {
+                            self.builder
+                                .ins()
+                                .fcmp(FloatCC::GreaterThan, lhs_value, rhs_value)
+                        }
+                        CompKind::Ge => self.builder.ins().fcmp(
+                            FloatCC::GreaterThanOrEqual,
                             lhs_value,
                             rhs_value,
                         ),
@@ -183,6 +219,7 @@ impl<'a> FunctionTranslator<'a> {
                 let rhs_value = self.compile_expr(*rhs)?;
                 match op {
                     UnOp::IntNegate => self.builder.ins().ineg(rhs_value),
+                    UnOp::FloatNegate => self.builder.ins().fneg(rhs_value),
                     UnOp::BoolNot => self.builder.ins().bxor_imm_u(rhs_value, 1), // Flip the last bit
                 }
             }

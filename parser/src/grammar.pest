@@ -7,9 +7,10 @@ unary_op = _{ unary_minus | not }
 
 atom = _{ unary_op? ~ primary ~ call? }
 
-primary = _{ int_literal | bool_literal | string_literal | "(" ~ expr ~ ")" | name }
+primary = _{ float_literal | int_literal | bool_literal | string_literal | "(" ~ expr ~ ")" | name }
 
 int_literal = @{ ASCII_DIGIT+ }
+float_literal = @{ int_literal ~ "." ~ ASCII_DIGIT+ }
 
 bool_literal = @{ true | false }
 
@@ -22,7 +23,7 @@ block = ${
 }
 
 name = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
-type = @{ int | bool | string } // Custom types not yet allowed
+type = @{ int | bool | string | float } // Custom types not yet allowed
 
 paramlist = { (name ~ ":" ~ type ~ ("," ~ name ~ ":" ~ type)*)? }
 arglist = _{ (expr ~ ("," ~ expr)*)? }
@@ -62,6 +63,7 @@ ne = @{ "!=" }
 keyword = _{ (func
     | return
     | int
+    | float
     | bool
     | if
     | else
@@ -79,6 +81,7 @@ keyword = _{ (func
 func = _{ "func" }
 return = _{ "return" }
 int = _{ "int" }
+float = _{ "float" }
 bool = _{ "bool" }
 if = _{ "if" }
 else = _{ "else" }

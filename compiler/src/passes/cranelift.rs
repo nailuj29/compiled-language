@@ -98,6 +98,9 @@ impl Compiler {
                         Type::Int => {
                             sig.params.push(AbiParam::new(types::I64));
                         }
+                        Type::Float => {
+                            sig.params.push(AbiParam::new(types::F64));
+                        }
                         Type::Bool => {
                             sig.params.push(AbiParam::new(types::I8));
                         }
@@ -116,6 +119,9 @@ impl Compiler {
                     }
                     Type::Bool => {
                         sig.returns.push(AbiParam::new(types::I8));
+                    }
+                    Type::Float => {
+                        sig.returns.push(AbiParam::new(types::F64));
                     }
                     Type::Void => (),
                     Type::String => {

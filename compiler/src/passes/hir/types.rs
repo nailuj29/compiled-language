@@ -11,14 +11,14 @@ pub struct FuncId(pub usize);
 pub struct GlobalId(pub usize);
 
 /// A global, top-level declaration.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Decl {
     Func(Function),
     Global(Global),
 }
 
 /// Metadata for an initialized global variable.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Global {
     pub sym_name: String,
     pub id: GlobalId,
@@ -27,7 +27,7 @@ pub struct Global {
 }
 
 /// Metadata for a declared function.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Function {
     pub id: FuncId,
     pub name: String,
@@ -38,7 +38,7 @@ pub struct Function {
 }
 
 /// A lowered program consisting of all defined globals and all defined functions
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Program {
     pub globals: Vec<Global>,
     pub functions: Vec<Function>,
@@ -58,14 +58,14 @@ pub struct Local {
 }
 
 /// A block of HIR instructions. May or may not return a value.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct HirBlock {
     pub stmts: Vec<HirStmt>,
     pub tail: Option<Box<HirExpr>>,
 }
 
 /// A single HIR statement.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum HirStmt {
     Expr(HirExpr),
     Return(Option<HirExpr>),
@@ -80,6 +80,8 @@ pub enum HirStmt {
 pub enum Type {
     /// A 64-bit integer
     Int,
+    /// A 64-bit floating point number
+    Float,
     /// A boolean
     Bool,
     /// A string
@@ -95,6 +97,7 @@ impl From<&str> for Type {
         match value {
             "int" => Type::Int,
             "bool" => Type::Bool,
+            "float" => Type::Float,
             "string" => Type::String,
             _ => unreachable!("Parser should not emit this"),
         }
@@ -106,6 +109,7 @@ impl Into<Option<ir::Type>> for Type {
         match self {
             Type::Int => Some(ir::types::I64),
             Type::Bool => Some(ir::types::I8),
+            Type::Float => Some(ir::types::F64),
             Type::String => Some(ir::types::I64), // TODO: figure out a way to handle this (and other pointers) as a special case
             _ => None,
         }
@@ -113,16 +117,17 @@ impl Into<Option<ir::Type>> for Type {
 }
 
 /// A (typed) HIR expression.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct HirExpr {
     pub type_: Type,
     pub kind: HirExprKind,
 }
 
 /// The kind of HIR expression.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum HirExprKind {
     IntLiteral(i64),
+    FloatLiteral(f64),
     BoolLiteral(bool),
     StringLiteral(String),
     Local(LocalId),
@@ -145,12 +150,17 @@ pub enum BinOp {
     IntSub,
     IntMul,
     IntSDiv,
-    IntCompare(IntCompKind),
+    IntCompare(CompKind),
+    FloatAdd,
+    FloatSub,
+    FloatMul,
+    FloatDiv,
+    FloatCompare(CompKind),
 }
 
 /// A specific type of integer comparison
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub enum IntCompKind {
+pub enum CompKind {
     Eq,
     Ne,
     Lt,
@@ -163,6 +173,7 @@ pub enum IntCompKind {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum UnOp {
     IntNegate,
+    FloatNegate,
     BoolNot,
 }
 

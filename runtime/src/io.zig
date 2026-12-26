@@ -34,8 +34,16 @@ pub fn printInt(num: i64) callconv(.c) void {
     writeAll(linux.STDOUT_FILENO, str);
 }
 
+/// Prints an integer to stdout
+pub fn printFloat(num: f64) callconv(.c) void {
+    var buf: [20]u8 = undefined;
+    const str = std.mem.print(&buf, "{d}", .{num}) catch @panic("Cannot format number");
+    writeAll(linux.STDOUT_FILENO, str);
+}
+
 comptime {
     @export(&println, .{ .name = "__bif_println" });
     @export(&print, .{ .name = "__bif_print" });
     @export(&printInt, .{ .name = "__bif_printInt" });
+    @export(&printFloat, .{ .name = "__bif_printFloat" });
 }

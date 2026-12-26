@@ -265,6 +265,7 @@ impl HIRLowerer {
             },
             Expr::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
             Expr::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
+            Expr::FloatLiteral(float) => (HirExprKind::FloatLiteral(float), Type::Float),
             Expr::StringLiteral(string) => {
                 (HirExprKind::StringLiteral(string.to_string()), Type::String)
             }
@@ -272,9 +273,16 @@ impl HIRLowerer {
                 let rhs = self.lower_expr(*rhs);
                 match op {
                     ast::UnOp::Negate => {
-                        assert!(rhs.type_ == Type::Int); // TODO: Errors
+                        assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float); // TODO: Errors
                         (
-                            HirExprKind::Unary(UnOp::IntNegate, Box::new(rhs.clone())),
+                            HirExprKind::Unary(
+                                if rhs.type_ == Type::Int {
+                                    UnOp::IntNegate
+                                } else {
+                                    UnOp::FloatNegate
+                                },
+                                Box::new(rhs.clone()),
+                            ),
                             rhs.type_,
                         )
                     }
@@ -307,12 +315,33 @@ impl HIRLowerer {
                                     vec![lhs, rhs],
                                 ),
                             };
+                        } else if lhs.type_ == Type::Int {
+                            BinOp::IntAdd
+                        } else {
+                            BinOp::FloatAdd
                         }
-                        BinOp::IntAdd
                     }
-                    ast::BinOp::Sub => BinOp::IntSub,
-                    ast::BinOp::Mul => BinOp::IntMul,
-                    ast::BinOp::Div => BinOp::IntSDiv,
+                    ast::BinOp::Sub => {
+                        if lhs.type_ == Type::Int {
+                            BinOp::IntSub
+                        } else {
+                            BinOp::FloatSub
+                        }
+                    }
+                    ast::BinOp::Mul => {
+                        if lhs.type_ == Type::Int {
+                            BinOp::IntMul
+                        } else {
+                            BinOp::FloatMul
+                        }
+                    }
+                    ast::BinOp::Div => {
+                        if lhs.type_ == Type::Int {
+                            BinOp::IntSDiv
+                        } else {
+                            BinOp::FloatDiv
+                        }
+                    }
                     ast::BinOp::Eq => {
                         if lhs.type_ == Type::String {
                             let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
@@ -328,7 +357,11 @@ impl HIRLowerer {
                                 ),
                             };
                         }
-                        BinOp::IntCompare(IntCompKind::Eq)
+                        (if lhs.type_ == Type::Int {
+                            BinOp::IntCompare
+                        } else {
+                            BinOp::FloatCompare
+                        })(CompKind::Eq)
                     }
                     ast::BinOp::Ne => {
                         if lhs.type_ == Type::String {
@@ -349,12 +382,32 @@ impl HIRLowerer {
                                 kind: HirExprKind::Unary(UnOp::BoolNot, Box::new(eq)),
                             };
                         }
-                        BinOp::IntCompare(IntCompKind::Ne)
+                        (if lhs.type_ == Type::Int {
+                            BinOp::IntCompare
+                        } else {
+                            BinOp::FloatCompare
+                        })(CompKind::Ne)
                     }
-                    ast::BinOp::Le => BinOp::IntCompare(IntCompKind::Le),
-                    ast::BinOp::Lt => BinOp::IntCompare(IntCompKind::Lt),
-                    ast::BinOp::Ge => BinOp::IntCompare(IntCompKind::Ge),
-                    ast::BinOp::Gt => BinOp::IntCompare(IntCompKind::Gt),
+                    ast::BinOp::Le => (if lhs.type_ == Type::Int {
+                        BinOp::IntCompare
+                    } else {
+                        BinOp::FloatCompare
+                    })(CompKind::Le),
+                    ast::BinOp::Lt => (if lhs.type_ == Type::Int {
+                        BinOp::IntCompare
+                    } else {
+                        BinOp::FloatCompare
+                    })(CompKind::Lt),
+                    ast::BinOp::Ge => (if lhs.type_ == Type::Int {
+                        BinOp::IntCompare
+                    } else {
+                        BinOp::FloatCompare
+                    })(CompKind::Ge),
+                    ast::BinOp::Gt => (if lhs.type_ == Type::Int {
+                        BinOp::IntCompare
+                    } else {
+                        BinOp::FloatCompare
+                    })(CompKind::Gt),
                     ast::BinOp::And => {
                         assert!(lhs.type_ == Type::Bool);
                         return HirExpr {
@@ -399,7 +452,7 @@ impl HIRLowerer {
 
                 let type_ = match op {
                     BinOp::IntCompare(_) => Type::Bool,
-                    _ => Type::Int,
+                    _ => rhs.type_.clone(),
                 };
 
                 (HirExprKind::Binary(op, Box::new(lhs), Box::new(rhs)), type_)

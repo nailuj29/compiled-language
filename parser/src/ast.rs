@@ -1,8 +1,10 @@
 /// An AST node representing a single parsed expression.
-#[derive(Eq, PartialEq, Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Expr<'src> {
     /// An integer literal.
     IntLiteral(i64),
+    /// A float literal.
+    FloatLiteral(f64),
     /// A Boolean literal.
     BoolLiteral(bool),
     /// A string literal.
@@ -56,7 +58,7 @@ pub enum BinOp {
 
 /// An AST node representing a single parsed statement or declaration.
 /// TODO: potentially separate statements and declarations?
-#[derive(Eq, PartialEq, Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Stmt<'src> {
     /// A statement containing a single expression
     Expr(Expr<'src>),
