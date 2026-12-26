@@ -4,3 +4,6 @@ runtime:
 
 example name *args: runtime
     cargo run -- run examples/{{name}}.code {{args}}
+
+build_example name *args: runtime
+    cargo run -- build examples/{{name}}.code {{args}}
