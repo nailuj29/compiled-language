@@ -109,17 +109,26 @@ pub export fn allocRaw(size: usize) callconv(.c) *anyopaque {
 pub fn collect() void {
     var a: u8 = undefined;
     const stack_top = @intFromPtr(&a);
-    var current = std.mem.alignForward(usize, stack_top, @alignOf(usize));
     if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Stack bounds: 0x{x}..0x{x}\n", .{ stack_top, stack_base });
     }
-    while (current < stack_base) {
+
+    visitMemRange(stack_top, stack_base);
+
+    sweep();
+}
+
+/// Visits all potential pointers between start and end
+fn visitMemRange(start: usize, end: usize) void {
+    var current = std.mem.alignForward(usize, start, @alignOf(usize));
+    if (comptime builtin.mode == .debug and GC_DEBUG) {
+        std.debug.print("GC DEBUG: Visiting memory range 0x{x}..0x{x}\n", .{ start, end });
+    }
+    while (current < end) {
         const val = @as(*const usize, @ptrFromInt(current)).*;
         visit(val);
         current += 8;
     }
-
-    sweep();
 }
 
 /// Sweeps any non-marked allocations
@@ -156,7 +165,6 @@ fn findAllocation(addr: usize) ?*GCAllocation {
 }
 
 /// Visits a single address
-/// TODO: Visit all addresses within allocation as well
 fn visit(addr: usize) void {
     if (comptime builtin.mode == .debug and GC_DEBUG) {
         std.debug.print("GC DEBUG: Visting address 0x{x}\n", .{addr});
@@ -167,6 +175,10 @@ fn visit(addr: usize) void {
             std.debug.print("GC DEBUG: Marking allocation for address 0x{x}\n", .{addr});
         }
         header.marked = true;
+
+        const allocAddr = @intFromPtr(header.data.ptr);
+
+        visitMemRange(allocAddr, allocAddr + header.data.len);
     }
 }
 

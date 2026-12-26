@@ -1,5 +1,8 @@
 func main()
+    var test = "a" + "b"
     var i = 0
-    while i < 10000000
+    while i < 100000
         "a" + "b"
         i = i + 1
+    println(test)
+    println("done")
