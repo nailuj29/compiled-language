@@ -607,4 +607,56 @@ func test2(a: int, b: int, c: int) -> int
 
         assert_eq!(parsed, expected);
     }
+
+    #[test]
+    fn test_comments() {
+        let parsed = parse(
+            r#"# top-level comment
+func test(a: int) -> int # func header comment
+    # comment at start of block
+    var s = "not # a comment" # trailing comment on var
+    while a > 0 # trailing comment on while
+        # comment inside while
+        if a == 1 # trailing comment on if
+            break # trailing comment on break
+        # comment before else
+        else # trailing comment on else
+            continue # trailing comment on continue
+    return a # trailing comment at EOF"#,
+        )
+        .unwrap();
+
+        let expected = vec![Stmt::FunctionDecl {
+            name: "test",
+            return_type: Some("int"),
+            args: vec!["a"],
+            arg_types: vec!["int"],
+            body: vec![
+                Stmt::VarDecl {
+                    name: "s",
+                    type_: None,
+                    initializer: Expr::StringLiteral("not # a comment"),
+                },
+                Stmt::While {
+                    cond: Expr::BinOp(
+                        Box::new(Expr::Name("a")),
+                        BinOp::Gt,
+                        Box::new(Expr::IntLiteral(0)),
+                    ),
+                    body: vec![Stmt::If {
+                        cond: Expr::BinOp(
+                            Box::new(Expr::Name("a")),
+                            BinOp::Eq,
+                            Box::new(Expr::IntLiteral(1)),
+                        ),
+                        then: vec![Stmt::Break],
+                        else_: vec![Stmt::Continue],
+                    }],
+                },
+                Stmt::Return(Some(Expr::Name("a"))),
+            ],
+        }];
+
+        assert_eq!(parsed, expected);
+    }
 }

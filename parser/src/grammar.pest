@@ -1,4 +1,5 @@
 WHITESPACE = _{ " " | "\t" }
+COMMENT = _{ "#" ~ (!NEWLINE ~ ANY)* }
 
 expr = { atom ~ (op ~ atom)* }
 
@@ -15,8 +16,8 @@ bool_literal = @{ true | false }
 string_literal = @{ "\"" ~ (!"\"" ~ ANY)* ~ "\"" }
 
 block = ${
-    (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ PUSH(" "+ | "\t"+) ~ !(" " | "\t") ~ stmt ~
-    ((WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ stmt)*
+    (WHITESPACE* ~ COMMENT? ~ NEWLINE)+ ~ PEEK[..] ~ PUSH(" "+ | "\t"+) ~ !(" " | "\t") ~ stmt ~
+    ((WHITESPACE* ~ COMMENT? ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ stmt)*
     ~ DROP
 }
 
@@ -43,7 +44,7 @@ while_loop = !{ while ~ expr ~ block }
 assign_stmt = !{ assign_lhs ~ "=" ~ expr }
 break_stmt = !{ break }
 continue_stmt = !{ continue }
-else_clause = ${ (WHITESPACE* ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
+else_clause = ${ (WHITESPACE* ~ COMMENT? ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }
 
 op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne | and | or }
 

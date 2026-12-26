@@ -4,5 +4,5 @@ func main()
     while i < 100000
         "a" + "b"
         i = i + 1
-    println(test)
+    println(test) # if this prints "ab", the string was not freed
     println("done")
