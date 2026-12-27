@@ -532,6 +532,19 @@ impl HIRLowerer {
                     unimplemented!("Functions can only be referred to by name for now");
                 };
 
+                let lowered_args = lowered_args
+                    .into_iter()
+                    .zip(sig.param_types.clone())
+                    .map(|(arg, ty)| {
+                        if arg.type_ == ty {
+                            arg
+                        } else {
+                            assert!(arg.type_ == Type::Int && ty == Type::Float);
+                            self.make_cast(Type::Float, arg)
+                        }
+                    })
+                    .collect();
+
                 (
                     HirExprKind::Call(*func_id, lowered_args),
                     sig.return_type.clone().unwrap_or(Type::Void),
