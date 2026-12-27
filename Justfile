@@ -1,3 +1,6 @@
+alias run := example
+alias build := build_example
+
 [working-directory: 'runtime']
 runtime:
     zig build
