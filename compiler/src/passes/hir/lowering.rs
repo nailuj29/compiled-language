@@ -39,8 +39,38 @@ impl HIRLowerer {
         }
     }
 
-    fn mangle(mod_name: &str, name: &str) -> String {
-        return format!("__{}{mod_name}{}{name}", mod_name.len(), name.len());
+    fn mangle_sig(&self, sig: FuncSig) -> String {
+        let mut mangled = String::with_capacity(64);
+
+        mangled.push_str(sig.param_types.len().to_string().as_str());
+
+        for param in sig.param_types {
+            mangled.push(match param {
+                Type::Bool => 'b',
+                Type::Float => 'f',
+                Type::Int => 'i',
+                _ => unreachable!("Illegal parameter type"),
+            });
+        }
+
+        mangled.push(match sig.return_type.unwrap_or(Type::Void) {
+            Type::Bool => 'b',
+            Type::Float => 'f',
+            Type::Int => 'i',
+            Type::Void => 'v',
+            _ => unreachable!("Illegal parameter type"),
+        });
+
+        mangled
+    }
+
+    fn mangle(&self, mod_name: &str, name: &str, sig: FuncSig) -> String {
+        return format!(
+            "$${}{mod_name}{}{name}{}",
+            mod_name.len(),
+            name.len(),
+            self.mangle_sig(sig)
+        );
     }
 
     /// Gets the next global ID and declares it in the globals map.
@@ -125,7 +155,14 @@ impl HIRLowerer {
                         name: if name == "main" {
                             "__entry".to_string()
                         } else {
-                            HIRLowerer::mangle(mod_name, name)
+                            self.mangle(
+                                mod_name,
+                                name,
+                                FuncSig {
+                                    param_types: arg_types.iter().map(|&ty| ty.into()).collect(),
+                                    return_type: return_type.map(|ty| ty.into()),
+                                },
+                            )
                         },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.into()),
