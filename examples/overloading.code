@@ -1,0 +1,10 @@
+func add(a: int, b: int) -> int
+    return a + b
+
+func add(a: string, b: string) -> string
+    return a + b
+
+func main()
+    println(add("Hello, ", "World!"))
+    printInt(add(33, 34))
+    println("")

@@ -22,7 +22,7 @@ pub struct HIRLowerer {
     globals: HashMap<String, GlobalId>,
     pub global_types: Vec<Type>,
 
-    functions: HashMap<String, FuncId>,
+    functions: HashMap<String, Vec<(FuncSig, FuncId)>>,
     pub function_sigs: Vec<FuncSig>,
 }
 
@@ -58,10 +58,18 @@ impl HIRLowerer {
     }
 
     /// Gets the next global ID and declares it in the functions map.
-    fn next_func_id(&mut self, name: &str) -> FuncId {
+    fn next_func_id(&mut self, name: &str, sig: FuncSig) -> FuncId {
         let id = FuncId(self.function_sigs.len());
 
-        self.functions.insert(name.to_string(), id);
+        if self.functions.contains_key(name) {
+            let id_vec = self.functions.get_mut(name).unwrap();
+            id_vec.push((sig.clone(), id));
+        } else {
+            self.functions
+                .insert(name.to_string(), vec![(sig.clone(), id)]);
+        }
+
+        self.function_sigs.push(sig);
 
         id
     }
@@ -85,14 +93,13 @@ impl HIRLowerer {
                     arg_types,
                     ..
                 } => {
-                    self.next_func_id(name);
                     let param_types = arg_types.iter().map(|&ty| ty.into()).collect();
                     let return_type = return_type.map(|ty| ty.into());
-
-                    self.function_sigs.push(FuncSig {
+                    let sig = FuncSig {
                         param_types,
                         return_type,
-                    });
+                    };
+                    self.next_func_id(name, sig);
                 }
                 Stmt::VarDecl { name, type_, .. } => {
                     self.next_global_id(name);
@@ -125,19 +132,24 @@ impl HIRLowerer {
                         self.next_local_id(arg, type_.into());
                     }
                     let body = self.lower_block(body);
+                    let sig = FuncSig {
+                        param_types: arg_types.iter().map(|&ty| ty.into()).collect(),
+                        return_type: return_type.map(|ty| ty.into()),
+                    };
                     functions.push(Function {
-                        id: self.functions.get(name).copied().unwrap(),
+                        id: self
+                            .functions
+                            .get(name)
+                            .unwrap()
+                            .iter()
+                            .filter(|(s, _)| *s == sig)
+                            .next()
+                            .unwrap()
+                            .1,
                         name: if name == "main" {
                             "__entry".to_string()
                         } else {
-                            self.mangle(
-                                mod_name,
-                                name,
-                                FuncSig {
-                                    param_types: arg_types.iter().map(|&ty| ty.into()).collect(),
-                                    return_type: return_type.map(|ty| ty.into()),
-                                },
-                            )
+                            self.mangle(mod_name, name, sig)
                         },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.into()),
@@ -472,9 +484,25 @@ impl HIRLowerer {
                 (HirExprKind::Binary(op, Box::new(lhs), Box::new(rhs)), type_)
             }
             Expr::Call(callee, args) => {
-                let (func_id, sig) = if let Expr::Name(name) = *callee {
-                    if let Some(&id) = self.functions.get(name) {
-                        (id, self.function_sigs[id.0].clone())
+                let mut lowered_args = vec![];
+                let mut arg_types = vec![];
+                for arg in args.clone().into_iter() {
+                    let lowered_arg = self.lower_expr(arg);
+                    lowered_args.push(lowered_arg.clone());
+                    arg_types.push(lowered_arg.type_);
+                }
+
+                let expected_sig = FuncSig {
+                    param_types: arg_types,
+                    return_type: None,
+                };
+
+                let (sig, func_id) = if let Expr::Name(name) = *callee {
+                    if let Some(func_list) = self.functions.get(name) {
+                        func_list
+                            .iter()
+                            .max_by_key(|func| func.0.param_similarity(expected_sig.clone()))
+                            .unwrap()
                     } else {
                         let bif_desc = BIFS.get(name).unwrap();
                         let mut lowered_args = vec![];
@@ -504,24 +532,9 @@ impl HIRLowerer {
                     unimplemented!("Functions can only be referred to by name for now");
                 };
 
-                let mut lowered_args = vec![];
-
-                assert_eq!(args.len(), sig.param_types.len());
-
-                for (arg, type_) in args.into_iter().zip(sig.param_types) {
-                    let mut lowered_arg = self.lower_expr(arg);
-                    if lowered_arg.type_ != type_
-                        && lowered_arg.type_ == Type::Int
-                        && type_ == Type::Float
-                    {
-                        lowered_arg = self.make_cast(Type::Float, lowered_arg);
-                    }
-                    lowered_args.push(lowered_arg);
-                }
-
                 (
-                    HirExprKind::Call(func_id, lowered_args),
-                    sig.return_type.unwrap_or(Type::Void),
+                    HirExprKind::Call(*func_id, lowered_args),
+                    sig.return_type.clone().unwrap_or(Type::Void),
                 )
             }
         };

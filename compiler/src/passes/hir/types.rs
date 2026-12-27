@@ -64,7 +64,7 @@ impl FuncSig {
                 Type::Bool => 'b',
                 Type::Float => 'f',
                 Type::Int => 'i',
-                Type::String => 'p',
+                Type::String => 's',
                 _ => unreachable!("Illegal parameter type"),
             });
         }
@@ -73,12 +73,34 @@ impl FuncSig {
             Type::Bool => 'b',
             Type::Float => 'f',
             Type::Int => 'i',
-            Type::String => 'p',
+            Type::String => 's',
             Type::Void => 'v',
             _ => unreachable!("Illegal parameter type"),
         });
 
         mangled
+    }
+
+    pub fn param_similarity(&self, other: Self) -> u64 {
+        if self.param_types.len() != other.param_types.len() {
+            return 0;
+        }
+
+        if *self.param_types == other.param_types {
+            return u64::MAX;
+        }
+
+        let mut sim = 0;
+
+        for (param, arg) in self.param_types.iter().zip(other.param_types) {
+            if *param == arg {
+                sim += 10;
+            } else if *param == Type::Float && arg == Type::Int {
+                sim += 5;
+            }
+        }
+
+        sim
     }
 }
 
