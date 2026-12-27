@@ -1,3 +1,5 @@
+use std::hash::Hash;
+
 use cranelift::codegen::ir::{self, Signature};
 
 /// The ID of a local variable used in a function.
@@ -49,6 +51,42 @@ pub struct Program {
 pub struct FuncSig {
     pub param_types: Vec<Type>,
     pub return_type: Option<Type>,
+}
+
+impl FuncSig {
+    pub fn mangled(&self) -> String {
+        let mut mangled = String::with_capacity(64);
+
+        mangled.push_str(self.param_types.len().to_string().as_str());
+
+        for param in self.param_types.clone() {
+            mangled.push(match param {
+                Type::Bool => 'b',
+                Type::Float => 'f',
+                Type::Int => 'i',
+                Type::String => 'p',
+                _ => unreachable!("Illegal parameter type"),
+            });
+        }
+
+        mangled.push(match self.return_type.clone().unwrap_or(Type::Void) {
+            Type::Bool => 'b',
+            Type::Float => 'f',
+            Type::Int => 'i',
+            Type::String => 'p',
+            Type::Void => 'v',
+            _ => unreachable!("Illegal parameter type"),
+        });
+
+        mangled
+    }
+}
+
+impl Hash for FuncSig {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mangled = self.mangled();
+        mangled.hash(state);
+    }
 }
 
 /// Metadata for a local variable within a function.
