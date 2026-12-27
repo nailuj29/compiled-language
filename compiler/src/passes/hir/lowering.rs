@@ -296,10 +296,12 @@ impl HIRLowerer {
                 }
             }
             Expr::BinOp(lhs, op, rhs) => {
-                let lhs = self.lower_expr(*lhs);
-                let rhs = self.lower_expr(*rhs);
+                let mut lhs = self.lower_expr(*lhs);
+                let mut rhs = self.lower_expr(*rhs);
 
-                assert!(lhs.type_ == rhs.type_); // TODO: Errors
+                if lhs.type_ != rhs.type_ {
+                    (lhs, rhs) = self.cast_bin(lhs, rhs);
+                }
                 let op = match op {
                     ast::BinOp::Add => {
                         if lhs.type_ == Type::String {
@@ -451,7 +453,7 @@ impl HIRLowerer {
                 };
 
                 let type_ = match op {
-                    BinOp::IntCompare(_) => Type::Bool,
+                    BinOp::IntCompare(_) | BinOp::FloatCompare(_) => Type::Bool,
                     _ => rhs.type_.clone(),
                 };
 
@@ -495,8 +497,13 @@ impl HIRLowerer {
                 assert_eq!(args.len(), sig.param_types.len());
 
                 for (arg, type_) in args.into_iter().zip(sig.param_types) {
-                    let lowered_arg = self.lower_expr(arg);
-                    assert!(lowered_arg.type_ == type_);
+                    let mut lowered_arg = self.lower_expr(arg);
+                    if lowered_arg.type_ != type_
+                        && lowered_arg.type_ == Type::Int
+                        && type_ == Type::Float
+                    {
+                        lowered_arg = self.make_cast(Type::Float, lowered_arg);
+                    }
                     lowered_args.push(lowered_arg);
                 }
 
@@ -508,6 +515,31 @@ impl HIRLowerer {
         };
 
         HirExpr { type_, kind }
+    }
+
+    fn make_cast(&self, into: Type, expr: HirExpr) -> HirExpr {
+        HirExpr {
+            type_: into.clone(),
+            kind: HirExprKind::Cast {
+                into,
+                expr: Box::new(expr),
+            },
+        }
+    }
+
+    fn cast_bin(&self, lhs: HirExpr, rhs: HirExpr) -> (HirExpr, HirExpr) {
+        assert!(lhs.type_ == Type::Int || lhs.type_ == Type::Float); // TODO: errors
+        assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float);
+
+        if lhs.type_ == Type::Int {
+            let new_lhs = self.make_cast(Type::Float, lhs);
+
+            (new_lhs, rhs)
+        } else {
+            let new_rhs = self.make_cast(Type::Float, rhs);
+
+            (lhs, new_rhs)
+        }
     }
 }
 

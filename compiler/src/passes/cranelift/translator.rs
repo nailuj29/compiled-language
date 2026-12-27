@@ -321,6 +321,11 @@ impl<'a> FunctionTranslator<'a> {
                 }
             }
 
+            HirExprKind::Cast { expr, .. } => {
+                let expr_value = self.compile_expr(*expr).unwrap();
+                self.builder.ins().fcvt_from_sint(types::F64, expr_value)
+            }
+
             HirExprKind::BIFCall(name, sig, args) => {
                 let func_id = self
                     .module

@@ -141,6 +141,10 @@ pub enum HirExprKind {
     },
     Call(FuncId, Vec<HirExpr>),
     BIFCall(String, Signature, Vec<HirExpr>),
+    Cast {
+        into: Type,
+        expr: Box<HirExpr>,
+    },
 }
 
 /// The specific binary operation

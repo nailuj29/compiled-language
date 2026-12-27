@@ -1,7 +1,7 @@
 func half(n: float) -> float
-    return n / 2.0
+    return n / 2
 
 func main()
     print("Half of five is: ")
-    printFloat(half(5.0))
+    printFloat(half(5))
     println("")
