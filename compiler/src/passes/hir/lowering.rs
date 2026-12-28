@@ -7,6 +7,7 @@ use cranelift::codegen::{
 use parser::ast::{self, Expr, ExprKind, Stmt, StmtKind};
 
 use crate::{
+    CompileError,
     passes::hir::{
         bif::BIFS,
         types::{HirExprKind::BIFCall, *},
@@ -84,7 +85,7 @@ impl HIRLowerer {
         id
     }
 
-    fn declare_all(&mut self, program: Vec<Stmt>) {
+    fn declare_all(&mut self, program: Vec<Stmt>) -> Result<(), CompileError> {
         for decl in program {
             match decl.node {
                 StmtKind::FunctionDecl {
@@ -108,13 +109,19 @@ impl HIRLowerer {
                 _ => unreachable!("Parser won't emit these at the top level"),
             }
         }
+
+        Ok(())
     }
 
     /// Lowers a progam into HIR
-    pub fn lower_program(&mut self, mod_name: &str, program: Vec<Stmt>) -> Program {
+    pub fn lower_program(
+        &mut self,
+        mod_name: &str,
+        program: Vec<Stmt>,
+    ) -> Result<Program, CompileError> {
         let mut globals = vec![];
         let mut functions = vec![];
-        self.declare_all(program.clone());
+        self.declare_all(program.clone())?;
 
         for decl in program {
             self.scopes = ScopedMap::new();
@@ -131,7 +138,7 @@ impl HIRLowerer {
                     for (arg, type_) in args.iter().zip(arg_types.clone()) {
                         self.next_local_id(arg, type_.into());
                     }
-                    let body = self.lower_block(body);
+                    let body = self.lower_block(body)?;
                     let sig = FuncSig {
                         param_types: arg_types.iter().map(|&ty| ty.into()).collect(),
                         return_type: return_type.map(|ty| ty.into()),
@@ -160,7 +167,7 @@ impl HIRLowerer {
                 StmtKind::VarDecl {
                     name, initializer, ..
                 } => {
-                    let initializer = self.lower_expr(initializer);
+                    let initializer = self.lower_expr(initializer)?;
                     let global = Global {
                         sym_name: name.to_string(),
                         id: self.globals.get(name).copied().unwrap(),
@@ -173,34 +180,34 @@ impl HIRLowerer {
             }
         }
 
-        Program { globals, functions }
+        Ok(Program { globals, functions })
     }
 
     /// Lowers a group of AST statements into an HirBlock
-    fn lower_block(&mut self, block: Vec<Stmt>) -> HirBlock {
+    fn lower_block(&mut self, block: Vec<Stmt>) -> Result<HirBlock, CompileError> {
         self.scopes.push_new_scope();
-        let body = block
+        let body: Result<Vec<_>, _> = block
             .into_iter()
             .map(|stmt| self.lower_stmt(stmt))
             .collect();
         self.scopes.pop_scope();
 
-        HirBlock {
-            stmts: body,
+        Ok(HirBlock {
+            stmts: body?,
             tail: None,
-        }
+        })
     }
 
     /// Lowers a single AST Stmt into an HIRStmt
-    fn lower_stmt(&mut self, stmt: Stmt) -> HirStmt {
-        match stmt.node {
+    fn lower_stmt(&mut self, stmt: Stmt) -> Result<HirStmt, CompileError> {
+        let res = match stmt.node {
             StmtKind::Assignment(name, rhs) => {
-                let expr = self.lower_expr(rhs);
-                let lhs = self.find_name(name);
+                let expr = self.lower_expr(rhs)?;
+                let lhs = self.find_name(name).unwrap();
                 HirStmt::Assign(lhs, expr)
             }
             StmtKind::Expr(expr) => {
-                let expr = self.lower_expr(expr);
+                let expr = self.lower_expr(expr)?;
                 HirStmt::Expr(expr)
             }
             StmtKind::VarDecl {
@@ -208,15 +215,15 @@ impl HIRLowerer {
                 type_,
                 initializer,
             } => {
-                let init = self.lower_expr(initializer);
+                let init = self.lower_expr(initializer)?;
                 assert!(type_.map_or(true, |ty| init.type_ == ty.into())); // TODO: error handling
                 let lid = self.next_local_id(name, init.type_.clone());
                 HirStmt::Assign(AssignLhs::Local(lid), init)
             }
             StmtKind::If { cond, then, else_ } => {
-                let cond_expr = self.lower_expr(cond);
-                let then = self.lower_block(then);
-                let else_ = self.lower_block(else_);
+                let cond_expr = self.lower_expr(cond)?;
+                let then = self.lower_block(then)?;
+                let else_ = self.lower_block(else_)?;
 
                 assert!(cond_expr.type_ == Type::Bool);
 
@@ -230,12 +237,12 @@ impl HIRLowerer {
                 })
             }
             StmtKind::Return(expr) => {
-                let lowered_expr = expr.map(|x| self.lower_expr(x));
+                let lowered_expr = expr.map(|x| self.lower_expr(x)).transpose()?;
 
                 HirStmt::Return(lowered_expr)
             }
             StmtKind::While { cond, body } => {
-                let cond_expr = self.lower_expr(cond);
+                let cond_expr = self.lower_expr(cond)?;
 
                 assert!(cond_expr.type_ == Type::Bool);
 
@@ -254,7 +261,7 @@ impl HIRLowerer {
                     },
                 });
 
-                let mut body = self.lower_block(body);
+                let mut body = self.lower_block(body)?;
 
                 body.stmts.insert(0, cond_check);
 
@@ -263,23 +270,24 @@ impl HIRLowerer {
             StmtKind::Break => HirStmt::Break,
             StmtKind::Continue => HirStmt::Continue,
             _ => unreachable!("Parser should not allow this at this scope"),
-        }
+        };
+
+        Ok(res)
     }
 
     /// Finds a name that has been used, returning its AssignLhs
-    fn find_name(&mut self, name: &str) -> AssignLhs {
-        let lhs = if let Some(lid) = self.scopes.get_copied(name) {
-            AssignLhs::Local(lid)
+    fn find_name(&mut self, name: &str) -> Option<AssignLhs> {
+        if let Some(lid) = self.scopes.get_copied(name) {
+            Some(AssignLhs::Local(lid))
         } else {
-            AssignLhs::Global(self.globals[name])
-        };
-        lhs
+            self.globals.get(name).copied().map(AssignLhs::Global)
+        }
     }
 
     /// Lowers a single AST Expr into an HirExpr.
-    fn lower_expr(&mut self, expr: Expr) -> HirExpr {
+    fn lower_expr(&mut self, expr: Expr) -> Result<HirExpr, CompileError> {
         let (kind, type_) = match expr.node {
-            ExprKind::Name(name) => match self.find_name(name) {
+            ExprKind::Name(name) => match self.find_name(name).unwrap() {
                 AssignLhs::Local(lid) => {
                     (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
                 }
@@ -294,7 +302,7 @@ impl HIRLowerer {
                 (HirExprKind::StringLiteral(string.to_string()), Type::String)
             }
             ExprKind::UnOp(op, rhs) => {
-                let rhs = self.lower_expr(*rhs);
+                let rhs = self.lower_expr(*rhs)?;
                 match op.node {
                     ast::UnOp::Negate => {
                         assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float); // TODO: Errors
@@ -320,11 +328,11 @@ impl HIRLowerer {
                 }
             }
             ExprKind::BinOp(lhs, op, rhs) => {
-                let mut lhs = self.lower_expr(*lhs);
-                let mut rhs = self.lower_expr(*rhs);
+                let mut lhs = self.lower_expr(*lhs)?;
+                let mut rhs = self.lower_expr(*rhs)?;
 
                 if lhs.type_ != rhs.type_ {
-                    (lhs, rhs) = self.cast_bin(lhs, rhs);
+                    (lhs, rhs) = self.cast_bin(lhs, rhs)?;
                 }
                 let op = match op.node {
                     ast::BinOp::Add => {
@@ -333,14 +341,14 @@ impl HIRLowerer {
                             sig.params.push(AbiParam::new(types::I64));
                             sig.params.push(AbiParam::new(types::I64));
                             sig.returns.push(AbiParam::new(types::I64));
-                            return HirExpr {
+                            return Ok(HirExpr {
                                 type_: Type::String,
                                 kind: HirExprKind::BIFCall(
                                     "__op_string__plus".to_string(),
                                     sig,
                                     vec![lhs, rhs],
                                 ),
-                            };
+                            });
                         } else if lhs.type_ == Type::Int {
                             BinOp::IntAdd
                         } else {
@@ -374,14 +382,14 @@ impl HIRLowerer {
                             sig.params.push(AbiParam::new(types::I64));
                             sig.params.push(AbiParam::new(types::I64));
                             sig.returns.push(AbiParam::new(types::I8));
-                            return HirExpr {
+                            return Ok(HirExpr {
                                 type_: Type::Bool,
                                 kind: HirExprKind::BIFCall(
                                     "__op_string__eq".to_string(),
                                     sig,
                                     vec![lhs, rhs],
                                 ),
-                            };
+                            });
                         }
                         (if lhs.type_ == Type::Int {
                             BinOp::IntCompare
@@ -403,10 +411,10 @@ impl HIRLowerer {
                                     vec![lhs, rhs],
                                 ),
                             };
-                            return HirExpr {
+                            return Ok(HirExpr {
                                 type_: Type::Bool,
                                 kind: HirExprKind::Unary(UnOp::BoolNot, Box::new(eq)),
-                            };
+                            });
                         }
                         (if lhs.type_ == Type::Int {
                             BinOp::IntCompare
@@ -436,7 +444,7 @@ impl HIRLowerer {
                     })(CompKind::Gt),
                     ast::BinOp::And => {
                         assert!(lhs.type_ == Type::Bool);
-                        return HirExpr {
+                        return Ok(HirExpr {
                             type_: Type::Bool,
                             kind: HirExprKind::If {
                                 cond: Box::new(lhs),
@@ -452,11 +460,11 @@ impl HIRLowerer {
                                     })),
                                 },
                             },
-                        };
+                        });
                     }
                     ast::BinOp::Or => {
                         assert!(lhs.type_ == Type::Bool);
-                        return HirExpr {
+                        return Ok(HirExpr {
                             type_: Type::Bool,
                             kind: HirExprKind::If {
                                 cond: Box::new(lhs),
@@ -472,7 +480,7 @@ impl HIRLowerer {
                                     tail: Some(Box::new(rhs)),
                                 },
                             },
-                        };
+                        });
                     }
                 };
 
@@ -487,7 +495,7 @@ impl HIRLowerer {
                 let mut lowered_args = vec![];
                 let mut arg_types = vec![];
                 for arg in args.clone().into_iter() {
-                    let lowered_arg = self.lower_expr(arg);
+                    let lowered_arg = self.lower_expr(arg)?;
                     lowered_args.push(lowered_arg.clone());
                     arg_types.push(lowered_arg.type_);
                 }
@@ -524,17 +532,17 @@ impl HIRLowerer {
 
                         for (arg, type_) in args.into_iter().zip(best_desc.sig.param_types.clone())
                         {
-                            let lowered_arg = self.lower_expr(arg);
+                            let lowered_arg = self.lower_expr(arg)?;
                             assert!(lowered_arg.type_ == type_);
                             lowered_args.push(lowered_arg);
                             let cl_type: Option<ir::Type> = type_.into();
                             sig.params.push(AbiParam::new(cl_type.unwrap()));
                         }
 
-                        return HirExpr {
+                        return Ok(HirExpr {
                             type_: best_desc.sig.return_type.clone().unwrap_or(Type::Void),
                             kind: BIFCall(best_desc.link_name.clone(), sig, lowered_args),
-                        };
+                        });
                     }
                 } else {
                     unimplemented!("Functions can only be referred to by name for now");
@@ -560,7 +568,7 @@ impl HIRLowerer {
             }
         };
 
-        HirExpr { type_, kind }
+        Ok(HirExpr { type_, kind })
     }
 
     fn make_cast(&self, into: Type, expr: HirExpr) -> HirExpr {
@@ -573,18 +581,18 @@ impl HIRLowerer {
         }
     }
 
-    fn cast_bin(&self, lhs: HirExpr, rhs: HirExpr) -> (HirExpr, HirExpr) {
+    fn cast_bin(&self, lhs: HirExpr, rhs: HirExpr) -> Result<(HirExpr, HirExpr), CompileError> {
         assert!(lhs.type_ == Type::Int || lhs.type_ == Type::Float); // TODO: errors
         assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float);
 
         if lhs.type_ == Type::Int {
             let new_lhs = self.make_cast(Type::Float, lhs);
 
-            (new_lhs, rhs)
+            Ok((new_lhs, rhs))
         } else {
             let new_rhs = self.make_cast(Type::Float, rhs);
 
-            (lhs, new_rhs)
+            Ok((lhs, new_rhs))
         }
     }
 }

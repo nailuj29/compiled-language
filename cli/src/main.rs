@@ -59,7 +59,7 @@ fn build_file(file: PathBuf, rt_path: String) -> String {
 
     let file_name = file.iter().last().unwrap();
     let real_name = file_name.to_str().unwrap().split(".").next().unwrap();
-    let hir = lowerer.lower_program(real_name, ast);
+    let hir = lowerer.lower_program(real_name, ast).unwrap();
 
     let mut compiler = Compiler::new();
     compiler.compile_program(hir);
