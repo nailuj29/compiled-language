@@ -4,7 +4,10 @@ use cranelift::codegen::{
     ir::{self, AbiParam, Signature, types},
     isa::CallConv,
 };
-use parser::ast::{self, Expr, ExprKind, Stmt, StmtKind};
+use parser::{
+    ast::{self, Expr, ExprKind, Stmt, StmtKind},
+    spans::Span,
+};
 
 use crate::{
     CompileError,
@@ -202,8 +205,28 @@ impl HIRLowerer {
     fn lower_stmt(&mut self, stmt: Stmt) -> Result<HirStmt, CompileError> {
         let res = match stmt.node {
             StmtKind::Assignment(name, rhs) => {
-                let expr = self.lower_expr(rhs)?;
+                let expr = self.lower_expr(rhs.clone())?;
                 let lhs = self.find_name(name).unwrap();
+                match lhs {
+                    AssignLhs::Global(GlobalId(gid)) => {
+                        let global_type = self.global_types[gid].clone();
+                        if global_type != expr.type_ {
+                            return Err(CompileError {
+                                location: rhs.span,
+                                message: "Incorrect type".to_string(),
+                            });
+                        }
+                    }
+                    AssignLhs::Local(LocalId(lid)) => {
+                        let local_type = self.locals[lid].type_.clone();
+                        if local_type != expr.type_ {
+                            return Err(CompileError {
+                                location: rhs.span,
+                                message: "Incorrect type".to_string(),
+                            });
+                        }
+                    }
+                }
                 HirStmt::Assign(lhs, expr)
             }
             StmtKind::Expr(expr) => {
@@ -215,17 +238,27 @@ impl HIRLowerer {
                 type_,
                 initializer,
             } => {
-                let init = self.lower_expr(initializer)?;
-                assert!(type_.map_or(true, |ty| init.type_ == ty.into())); // TODO: error handling
+                let init = self.lower_expr(initializer.clone())?;
+                if !type_.map_or(true, |ty| init.type_ == ty.into()) {
+                    return Err(CompileError {
+                        location: initializer.span,
+                        message: "Incorrect type for variable initializer".to_string(),
+                    });
+                }
                 let lid = self.next_local_id(name, init.type_.clone());
                 HirStmt::Assign(AssignLhs::Local(lid), init)
             }
             StmtKind::If { cond, then, else_ } => {
-                let cond_expr = self.lower_expr(cond)?;
+                let cond_expr = self.lower_expr(cond.clone())?;
                 let then = self.lower_block(then)?;
                 let else_ = self.lower_block(else_)?;
 
-                assert!(cond_expr.type_ == Type::Bool);
+                if cond_expr.type_ != Type::Bool {
+                    return Err(CompileError {
+                        location: cond.span,
+                        message: "If statement condition must be a boolean".to_string(),
+                    });
+                }
 
                 HirStmt::Expr(HirExpr {
                     type_: Type::Void,
@@ -242,9 +275,14 @@ impl HIRLowerer {
                 HirStmt::Return(lowered_expr)
             }
             StmtKind::While { cond, body } => {
-                let cond_expr = self.lower_expr(cond)?;
+                let cond_expr = self.lower_expr(cond.clone())?;
 
-                assert!(cond_expr.type_ == Type::Bool);
+                if cond_expr.type_ != Type::Bool {
+                    return Err(CompileError {
+                        location: cond.span,
+                        message: "While loop condition must be a boolean".to_string(),
+                    });
+                }
 
                 let cond_check = HirStmt::Expr(HirExpr {
                     type_: Type::Void,
@@ -287,12 +325,18 @@ impl HIRLowerer {
     /// Lowers a single AST Expr into an HirExpr.
     fn lower_expr(&mut self, expr: Expr) -> Result<HirExpr, CompileError> {
         let (kind, type_) = match expr.node {
-            ExprKind::Name(name) => match self.find_name(name).unwrap() {
-                AssignLhs::Local(lid) => {
+            ExprKind::Name(name) => match self.find_name(name) {
+                Some(AssignLhs::Local(lid)) => {
                     (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
                 }
-                AssignLhs::Global(gid) => {
+                Some(AssignLhs::Global(gid)) => {
                     (HirExprKind::Global(gid), self.global_types[gid.0].clone())
+                }
+                None => {
+                    return Err(CompileError {
+                        location: expr.span,
+                        message: "Cannot find variable".to_string(),
+                    });
                 }
             },
             ExprKind::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
@@ -302,10 +346,16 @@ impl HIRLowerer {
                 (HirExprKind::StringLiteral(string.to_string()), Type::String)
             }
             ExprKind::UnOp(op, rhs) => {
-                let rhs = self.lower_expr(*rhs)?;
+                let rhs = self.lower_expr(*rhs.clone())?;
                 match op.node {
                     ast::UnOp::Negate => {
-                        assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float); // TODO: Errors
+                        if !(rhs.type_ == Type::Int || rhs.type_ == Type::Float) {
+                            return Err(CompileError {
+                                location: expr.span,
+                                message: "Unary negation can only be applied to numbers"
+                                    .to_string(),
+                            });
+                        }
                         (
                             HirExprKind::Unary(
                                 if rhs.type_ == Type::Int {
@@ -319,7 +369,13 @@ impl HIRLowerer {
                         )
                     }
                     ast::UnOp::Not => {
-                        assert!(rhs.type_ == Type::Bool); // TODO: Errors
+                        if rhs.type_ != Type::Bool {
+                            return Err(CompileError {
+                                location: expr.span,
+                                message: "Boolean negation can only be applied to booleans"
+                                    .to_string(),
+                            });
+                        }
                         (
                             HirExprKind::Unary(UnOp::BoolNot, Box::new(rhs.clone())),
                             rhs.type_,
@@ -332,7 +388,7 @@ impl HIRLowerer {
                 let mut rhs = self.lower_expr(*rhs)?;
 
                 if lhs.type_ != rhs.type_ {
-                    (lhs, rhs) = self.cast_bin(lhs, rhs)?;
+                    (lhs, rhs) = self.cast_bin(lhs, rhs, expr.span)?;
                 }
                 let op = match op.node {
                     ast::BinOp::Add => {
@@ -443,7 +499,12 @@ impl HIRLowerer {
                         BinOp::FloatCompare
                     })(CompKind::Gt),
                     ast::BinOp::And => {
-                        assert!(lhs.type_ == Type::Bool);
+                        if lhs.type_ != Type::Bool {
+                            return Err(CompileError {
+                                location: expr.span,
+                                message: "Boolean AND cannot be applied to these types".to_string(),
+                            });
+                        }
                         return Ok(HirExpr {
                             type_: Type::Bool,
                             kind: HirExprKind::If {
@@ -463,7 +524,12 @@ impl HIRLowerer {
                         });
                     }
                     ast::BinOp::Or => {
-                        assert!(lhs.type_ == Type::Bool);
+                        if lhs.type_ != Type::Bool {
+                            return Err(CompileError {
+                                location: expr.span,
+                                message: "Boolean OR cannot be applied to these types".to_string(),
+                            });
+                        }
                         return Ok(HirExpr {
                             type_: Type::Bool,
                             kind: HirExprKind::If {
@@ -507,42 +573,69 @@ impl HIRLowerer {
 
                 let (sig, func_id) = if let ExprKind::Name(name) = callee.node {
                     if let Some(func_list) = self.functions.get(name) {
-                        let best = func_list
+                        if let Some(best) = func_list
                             .iter()
                             .max_by_key(|func| func.0.param_similarity(expected_sig.clone()))
-                            .unwrap();
-                        assert!(best.0.param_similarity(expected_sig.clone()) > 0);
-                        best
+                        {
+                            if best.0.param_similarity(expected_sig.clone()) == 0 {
+                                return Err(CompileError {
+                                    location: callee.span,
+                                    message: "No function with a signature matching these arguments found".to_string(),
+                                });
+                            }
+                            best
+                        } else {
+                            return Err(CompileError {
+                                location: callee.span,
+                                message: "Undefined function".to_string(),
+                            });
+                        }
                     } else {
-                        let bif_descs = BIFS.get(name).unwrap();
+                        let bif_descs = match BIFS.get(name) {
+                            Some(descs) => descs,
+                            None => {
+                                return Err(CompileError {
+                                    location: callee.span,
+                                    message: "Undefined function".to_string(),
+                                });
+                            }
+                        };
                         let best_desc = bif_descs
                             .iter()
                             .max_by_key(|func| func.sig.param_similarity(expected_sig.clone()))
                             .unwrap();
-                        assert!(best_desc.sig.param_similarity(expected_sig.clone()) > 0);
-                        let mut lowered_args = vec![];
-                        let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
-
-                        if let Some(ret_type) = best_desc.sig.return_type.clone() {
-                            let cl_type: Option<ir::Type> = ret_type.into();
-                            sig.returns.push(AbiParam::new(cl_type.unwrap()));
-                        }
-
-                        assert_eq!(args.len(), best_desc.sig.param_types.len());
-
-                        for (arg, type_) in args.into_iter().zip(best_desc.sig.param_types.clone())
                         {
-                            let lowered_arg = self.lower_expr(arg)?;
-                            assert!(lowered_arg.type_ == type_);
-                            lowered_args.push(lowered_arg);
-                            let cl_type: Option<ir::Type> = type_.into();
-                            sig.params.push(AbiParam::new(cl_type.unwrap()));
-                        }
+                            if best_desc.sig.param_similarity(expected_sig.clone()) == 0 {
+                                return Err(CompileError {
+                                    location: callee.span,
+                                    message: "No function with a signature matching these arguments found".to_string(),
+                                });
+                            }
+                            let mut lowered_args = vec![];
+                            let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
 
-                        return Ok(HirExpr {
-                            type_: best_desc.sig.return_type.clone().unwrap_or(Type::Void),
-                            kind: BIFCall(best_desc.link_name.clone(), sig, lowered_args),
-                        });
+                            if let Some(ret_type) = best_desc.sig.return_type.clone() {
+                                let cl_type: Option<ir::Type> = ret_type.into();
+                                sig.returns.push(AbiParam::new(cl_type.unwrap()));
+                            }
+
+                            for (arg, type_) in
+                                args.into_iter().zip(best_desc.sig.param_types.clone())
+                            {
+                                let mut lowered_arg = self.lower_expr(arg)?;
+                                if lowered_arg.type_ != type_ {
+                                    lowered_arg = self.make_cast(type_.clone(), lowered_arg);
+                                }
+                                lowered_args.push(lowered_arg);
+                                let cl_type: Option<ir::Type> = type_.into();
+                                sig.params.push(AbiParam::new(cl_type.unwrap()));
+                            }
+
+                            return Ok(HirExpr {
+                                type_: best_desc.sig.return_type.clone().unwrap_or(Type::Void),
+                                kind: BIFCall(best_desc.link_name.clone(), sig, lowered_args),
+                            });
+                        }
                     }
                 } else {
                     unimplemented!("Functions can only be referred to by name for now");
@@ -555,7 +648,6 @@ impl HIRLowerer {
                         if arg.type_ == ty {
                             arg
                         } else {
-                            assert!(arg.type_ == Type::Int && ty == Type::Float);
                             self.make_cast(Type::Float, arg)
                         }
                     })
@@ -581,9 +673,20 @@ impl HIRLowerer {
         }
     }
 
-    fn cast_bin(&self, lhs: HirExpr, rhs: HirExpr) -> Result<(HirExpr, HirExpr), CompileError> {
-        assert!(lhs.type_ == Type::Int || lhs.type_ == Type::Float); // TODO: errors
-        assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float);
+    fn cast_bin(
+        &self,
+        lhs: HirExpr,
+        rhs: HirExpr,
+        loc: Span,
+    ) -> Result<(HirExpr, HirExpr), CompileError> {
+        if !(lhs.type_ == Type::Int || lhs.type_ == Type::Float)
+            && !(rhs.type_ == Type::Int || rhs.type_ == Type::Float)
+        {
+            return Err(CompileError {
+                location: loc,
+                message: "Cannot cast non-numeric operands".to_string(),
+            });
+        }
 
         if lhs.type_ == Type::Int {
             let new_lhs = self.make_cast(Type::Float, lhs);
@@ -614,15 +717,13 @@ mod test {
     }
 
     #[test]
-    #[should_panic]
     fn non_declared_names_fail() {
         let expr = s(ExprKind::Name("a"));
         let mut tlowerer = HIRLowerer::new();
-        let _ = tlowerer.lower_expr(expr);
+        assert!(tlowerer.lower_expr(expr).is_err());
     }
 
     #[test]
-    #[should_panic]
     fn if_must_have_boolean() {
         let stmt = s(StmtKind::If {
             cond: s(ExprKind::IntLiteral(0)),
@@ -631,11 +732,10 @@ mod test {
         });
 
         let mut lowerer = HIRLowerer::new();
-        let _ = lowerer.lower_stmt(stmt);
+        assert!(lowerer.lower_stmt(stmt).is_err());
     }
 
     #[test]
-    #[should_panic]
     fn while_must_have_boolean() {
         let stmt = s(StmtKind::While {
             cond: s(ExprKind::IntLiteral(0)),
@@ -643,11 +743,10 @@ mod test {
         });
 
         let mut lowerer = HIRLowerer::new();
-        let _ = lowerer.lower_stmt(stmt);
+        assert!(lowerer.lower_stmt(stmt).is_err());
     }
 
     #[test]
-    #[should_panic]
     fn var_must_have_correct_type() {
         let stmt = s(StmtKind::VarDecl {
             name: "test",
@@ -655,11 +754,10 @@ mod test {
             initializer: s(ExprKind::IntLiteral(0)),
         });
         let mut lowerer = HIRLowerer::new();
-        let _ = lowerer.lower_stmt(stmt);
+        assert!(lowerer.lower_stmt(stmt).is_err());
     }
 
     #[test]
-    #[should_panic]
     fn function_must_have_correct_params() {
         let program = parser::parse(
             r#"func test(a: int, b: int) -> int
@@ -669,6 +767,6 @@ func test2()
         )
         .unwrap();
         let mut lowerer = HIRLowerer::new();
-        let _ = lowerer.lower_program("main", program);
+        assert!(lowerer.lower_program("main", program).is_err());
     }
 }

@@ -97,6 +97,8 @@ impl FuncSig {
                 sim += 10;
             } else if *param == Type::Float && arg == Type::Int {
                 sim += 5;
+            } else {
+                return 0;
             }
         }
 
