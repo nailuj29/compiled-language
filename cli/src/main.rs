@@ -1,5 +1,10 @@
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, exit},
+};
 
+use ariadne::{Color, Label, Report, Source};
 use clap::{Parser, Subcommand};
 use compiler::{Compiler, HIRLowerer};
 
@@ -59,37 +64,62 @@ fn build_file(file: PathBuf, rt_path: String) -> String {
 
     let file_name = file.iter().last().unwrap();
     let real_name = file_name.to_str().unwrap().split(".").next().unwrap();
-    let hir = lowerer.lower_program(real_name, ast).unwrap();
+    let lowerer_result = lowerer.lower_program(real_name, ast);
+    match lowerer_result {
+        Ok(hir) => {
+            let mut compiler = Compiler::new();
+            compiler.compile_program(hir);
+            let obj = &(real_name.to_owned() + ".o");
+            compiler.emit_object(obj);
 
-    let mut compiler = Compiler::new();
-    compiler.compile_program(hir);
-    let obj = &(real_name.to_owned() + ".o");
-    compiler.emit_object(obj);
+            let mut link_cmd = if cfg!(debug_assertions) {
+                let mut cmd = Command::new("zig");
+                cmd.arg("ld.lld");
+                cmd
+            } else {
+                Command::new("ld")
+            };
+            let link_result = link_cmd
+                .args([
+                    "-no-pie",
+                    "-static",
+                    obj,
+                    &format!("{rt_path}/init.o"),
+                    "-lrt",
+                    &format!("-L{rt_path}/lib"),
+                    "-o",
+                    real_name,
+                ])
+                .output()
+                .unwrap();
+            if !link_result.status.success() {
+                let stderr = String::from_utf8_lossy(&link_result.stderr);
+                eprintln!("Linker error: {stderr}");
+                exit(1);
+            }
 
-    let mut link_cmd = if cfg!(debug_assertions) {
-        let mut cmd = Command::new("zig");
-        cmd.arg("ld.lld");
-        cmd
-    } else {
-        Command::new("ld")
-    };
-    let link_result = link_cmd
-        .args([
-            "-no-pie",
-            "-static",
-            obj,
-            &format!("{rt_path}/init.o"),
-            "-lrt",
-            &format!("-L{rt_path}/lib"),
-            "-o",
-            real_name,
-        ])
-        .output()
-        .unwrap();
-    if !link_result.status.success() {
-        let stderr = String::from_utf8_lossy(&link_result.stderr);
-        eprintln!("Linker error: {stderr}");
+            real_name.to_string()
+        }
+        Err(compile_err) => {
+            Report::build(
+                ariadne::ReportKind::Error,
+                (
+                    file_name.to_str().unwrap(),
+                    compile_err.location.start..compile_err.location.end,
+                ),
+            )
+            .with_label(
+                Label::new((
+                    file_name.to_str().unwrap(),
+                    compile_err.location.start..compile_err.location.end,
+                ))
+                .with_message(compile_err.message)
+                .with_color(Color::Red),
+            )
+            .finish()
+            .eprint((file_name.to_str().unwrap(), Source::from(code)))
+            .unwrap();
+            exit(1);
+        }
     }
-
-    real_name.to_string()
 }

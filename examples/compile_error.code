@@ -1,0 +1,3 @@
+func main()
+    var test = 42
+    test = true
