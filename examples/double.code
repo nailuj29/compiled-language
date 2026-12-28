@@ -6,5 +6,4 @@ func doubleNumber(a: int) -> int
 
 func main()
     print("21 doubled is: ")
-    print(doubleNumber(21))
-    println("")
+    println(doubleNumber(21))

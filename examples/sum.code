@@ -8,5 +8,4 @@ func sumFirstN(n: int) -> int
 
 func main()
     print("The sum of all numbers up to 10 is: ")
-    print(sumFirstN(10))
-    println("")
+    println(sumFirstN(10))

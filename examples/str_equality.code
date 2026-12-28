@@ -7,3 +7,6 @@ func main()
 
     if "hello" != "world"
         println("hello is not in fact world")
+
+    print("hello is world? ")
+    println("hello" == "world")

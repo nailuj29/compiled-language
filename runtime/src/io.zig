@@ -34,16 +34,47 @@ pub fn printInt(num: i64) callconv(.c) void {
     writeAll(linux.STDOUT_FILENO, str);
 }
 
-/// Prints an integer to stdout
+/// Prints an integer to stdout followed by a newline
+pub fn printlnInt(num: i64) callconv(.c) void {
+    printInt(num);
+    writeAll(linux.STDOUT_FILENO, "\n");
+}
+
+/// Prints a boolean to stdout
+pub fn printBool(b: bool) callconv(.c) void {
+    if (b) {
+        writeAll(linux.STDOUT_FILENO, "true");
+    } else {
+        writeAll(linux.STDOUT_FILENO, "false");
+    }
+}
+
+/// Prints an integer to stdout followed by a newline
+pub fn printlnBool(b: bool) callconv(.c) void {
+    printBool(b);
+    writeAll(linux.STDOUT_FILENO, "\n");
+}
+
+/// Prints a floating point number to stdout
 pub fn printFloat(num: f64) callconv(.c) void {
     var buf: [20]u8 = undefined;
     const str = std.mem.print(&buf, "{d}", .{num}) catch @panic("Cannot format number");
     writeAll(linux.STDOUT_FILENO, str);
 }
 
+/// Prints a floating point number to stdout followed by a newline
+pub fn printlnFloat(num: f64) callconv(.c) void {
+    printFloat(num);
+    writeAll(linux.STDOUT_FILENO, "\n");
+}
+
 comptime {
     @export(&println, .{ .name = "__bif_println" });
+    @export(&printlnInt, .{ .name = "__bif_printlnInt" });
+    @export(&printlnFloat, .{ .name = "__bif_printlnFloat" });
+    @export(&printlnBool, .{ .name = "__bif_printlnBool" });
     @export(&print, .{ .name = "__bif_print" });
     @export(&printInt, .{ .name = "__bif_printInt" });
     @export(&printFloat, .{ .name = "__bif_printFloat" });
+    @export(&printBool, .{ .name = "__bif_printBool" });
 }

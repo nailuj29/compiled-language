@@ -3,5 +3,4 @@ func half(n: float) -> float
 
 func main()
     print("Half of five is: ")
-    print(half(5))
-    println("")
+    println(half(5))
