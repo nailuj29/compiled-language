@@ -8,51 +8,45 @@ pub struct BIFDescriptor {
     pub sig: FuncSig,
 }
 
-pub static BIFS: LazyLock<HashMap<String, BIFDescriptor>> = LazyLock::new(|| {
+pub static BIFS: LazyLock<HashMap<String, Vec<BIFDescriptor>>> = LazyLock::new(|| {
     let mut map = HashMap::new();
 
     map.insert(
         "print".to_string(),
-        BIFDescriptor {
-            link_name: "__bif_print".to_string(),
-            sig: FuncSig {
-                param_types: vec![Type::String],
-                return_type: None,
+        vec![
+            BIFDescriptor {
+                link_name: "__bif_print".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::String],
+                    return_type: None,
+                },
             },
-        },
-    );
-
-    map.insert(
-        "printFloat".to_string(),
-        BIFDescriptor {
-            link_name: "__bif_printFloat".to_string(),
-            sig: FuncSig {
-                param_types: vec![Type::Float],
-                return_type: None,
+            BIFDescriptor {
+                link_name: "__bif_printFloat".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::Float],
+                    return_type: None,
+                },
             },
-        },
+            BIFDescriptor {
+                link_name: "__bif_printInt".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::Int],
+                    return_type: None,
+                },
+            },
+        ],
     );
 
     map.insert(
         "println".to_string(),
-        BIFDescriptor {
+        vec![BIFDescriptor {
             link_name: "__bif_println".to_string(),
             sig: FuncSig {
                 param_types: vec![Type::String],
                 return_type: None,
             },
-        },
-    );
-
-    map.insert(
-        "printInt".to_string(),
-        BIFDescriptor {
-            link_name: "__bif_printInt".to_string(),
-            sig: FuncSig {
-                param_types: vec![Type::Int],
-                return_type: None,
-            },
-        },
+        }],
     );
 
     map

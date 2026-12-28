@@ -504,18 +504,24 @@ impl HIRLowerer {
                             .max_by_key(|func| func.0.param_similarity(expected_sig.clone()))
                             .unwrap()
                     } else {
-                        let bif_desc = BIFS.get(name).unwrap();
+                        let bif_descs = BIFS.get(name).unwrap();
+                        let best_desc = bif_descs
+                            .iter()
+                            .max_by_key(|func| func.sig.param_similarity(expected_sig.clone()))
+                            .unwrap();
+                        assert!(best_desc.sig.param_similarity(expected_sig.clone()) > 0);
                         let mut lowered_args = vec![];
                         let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
 
-                        if let Some(ret_type) = bif_desc.sig.return_type.clone() {
+                        if let Some(ret_type) = best_desc.sig.return_type.clone() {
                             let cl_type: Option<ir::Type> = ret_type.into();
                             sig.returns.push(AbiParam::new(cl_type.unwrap()));
                         }
 
-                        assert_eq!(args.len(), bif_desc.sig.param_types.len());
+                        assert_eq!(args.len(), best_desc.sig.param_types.len());
 
-                        for (arg, type_) in args.into_iter().zip(bif_desc.sig.param_types.clone()) {
+                        for (arg, type_) in args.into_iter().zip(best_desc.sig.param_types.clone())
+                        {
                             let lowered_arg = self.lower_expr(arg);
                             assert!(lowered_arg.type_ == type_);
                             lowered_args.push(lowered_arg);
@@ -524,8 +530,8 @@ impl HIRLowerer {
                         }
 
                         return HirExpr {
-                            type_: bif_desc.sig.return_type.clone().unwrap_or(Type::Void),
-                            kind: BIFCall(bif_desc.link_name.clone(), sig, lowered_args),
+                            type_: best_desc.sig.return_type.clone().unwrap_or(Type::Void),
+                            kind: BIFCall(best_desc.link_name.clone(), sig, lowered_args),
                         };
                     }
                 } else {

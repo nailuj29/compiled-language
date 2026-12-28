@@ -13,7 +13,7 @@ func min(a: int, b: int) -> int
 
 func main()
     print("max(67, 41) = ")
-    printInt(max(67, 41))
+    print(max(67, 41))
     print(", min(67, 41) = ")
-    printInt(min(67, 41))
+    print(min(67, 41))
     println("")

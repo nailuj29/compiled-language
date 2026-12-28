@@ -6,5 +6,5 @@ func add(a: string, b: string) -> string
 
 func main()
     println(add("Hello, ", "World!"))
-    printInt(add(33, 34))
+    print(add(33, 34))
     println("")
