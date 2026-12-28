@@ -17,6 +17,7 @@ pub struct HIRLowerer {
 
     functions: HashMap<String, Vec<(FuncSig, FuncId)>>,
     pub function_sigs: Vec<FuncSig>,
+    active_return: Type,
 }
 
 impl HIRLowerer {
@@ -29,6 +30,7 @@ impl HIRLowerer {
             global_types: vec![],
             functions: HashMap::new(),
             function_sigs: vec![],
+            active_return: Type::Void,
         }
     }
 
@@ -127,6 +129,7 @@ impl HIRLowerer {
                     arg_types,
                     body,
                 } => {
+                    self.active_return = return_type.map(|ty| ty.into()).unwrap_or(Type::Void);
                     for (arg, type_) in args.iter().zip(arg_types.clone()) {
                         self.next_local_id(arg, type_.into());
                     }

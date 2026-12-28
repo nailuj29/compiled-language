@@ -94,6 +94,14 @@ impl HIRLowerer {
             StmtKind::Return(expr) => {
                 let lowered_expr = expr.map(|x| self.lower_expr(x)).transpose()?;
 
+                if lowered_expr.clone().map(|e| e.type_).unwrap_or(Type::Void) != self.active_return
+                {
+                    return Err(CompileError {
+                        location: expr.span,
+                        message: "Incorrect return type".to_string(),
+                    });
+                }
+
                 HirStmt::Return(lowered_expr)
             }
             StmtKind::While { cond, body } => {
