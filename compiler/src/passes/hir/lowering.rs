@@ -4,7 +4,7 @@ use cranelift::codegen::{
     ir::{self, AbiParam, Signature, types},
     isa::CallConv,
 };
-use parser::ast::{self, Expr, Stmt};
+use parser::ast::{self, Expr, ExprKind, Stmt, StmtKind};
 
 use crate::{
     passes::hir::{
@@ -86,8 +86,8 @@ impl HIRLowerer {
 
     fn declare_all(&mut self, program: Vec<Stmt>) {
         for decl in program {
-            match decl {
-                Stmt::FunctionDecl {
+            match decl.node {
+                StmtKind::FunctionDecl {
                     name,
                     return_type,
                     arg_types,
@@ -101,7 +101,7 @@ impl HIRLowerer {
                     };
                     self.next_func_id(name, sig);
                 }
-                Stmt::VarDecl { name, type_, .. } => {
+                StmtKind::VarDecl { name, type_, .. } => {
                     self.next_global_id(name);
                     self.global_types.push(type_.map(|ty| ty.into()).unwrap());
                 }
@@ -120,8 +120,8 @@ impl HIRLowerer {
             self.scopes = ScopedMap::new();
             self.locals = vec![];
 
-            match decl {
-                Stmt::FunctionDecl {
+            match decl.node {
+                StmtKind::FunctionDecl {
                     name,
                     return_type,
                     args,
@@ -157,7 +157,7 @@ impl HIRLowerer {
                         body,
                     });
                 }
-                Stmt::VarDecl {
+                StmtKind::VarDecl {
                     name, initializer, ..
                 } => {
                     let initializer = self.lower_expr(initializer);
@@ -193,17 +193,17 @@ impl HIRLowerer {
 
     /// Lowers a single AST Stmt into an HIRStmt
     fn lower_stmt(&mut self, stmt: Stmt) -> HirStmt {
-        match stmt {
-            Stmt::Assignment(name, rhs) => {
+        match stmt.node {
+            StmtKind::Assignment(name, rhs) => {
                 let expr = self.lower_expr(rhs);
                 let lhs = self.find_name(name);
                 HirStmt::Assign(lhs, expr)
             }
-            Stmt::Expr(expr) => {
+            StmtKind::Expr(expr) => {
                 let expr = self.lower_expr(expr);
                 HirStmt::Expr(expr)
             }
-            Stmt::VarDecl {
+            StmtKind::VarDecl {
                 name,
                 type_,
                 initializer,
@@ -213,7 +213,7 @@ impl HIRLowerer {
                 let lid = self.next_local_id(name, init.type_.clone());
                 HirStmt::Assign(AssignLhs::Local(lid), init)
             }
-            Stmt::If { cond, then, else_ } => {
+            StmtKind::If { cond, then, else_ } => {
                 let cond_expr = self.lower_expr(cond);
                 let then = self.lower_block(then);
                 let else_ = self.lower_block(else_);
@@ -229,12 +229,12 @@ impl HIRLowerer {
                     },
                 })
             }
-            Stmt::Return(expr) => {
+            StmtKind::Return(expr) => {
                 let lowered_expr = expr.map(|x| self.lower_expr(x));
 
                 HirStmt::Return(lowered_expr)
             }
-            Stmt::While { cond, body } => {
+            StmtKind::While { cond, body } => {
                 let cond_expr = self.lower_expr(cond);
 
                 assert!(cond_expr.type_ == Type::Bool);
@@ -260,8 +260,8 @@ impl HIRLowerer {
 
                 HirStmt::Loop(body)
             }
-            Stmt::Break => HirStmt::Break,
-            Stmt::Continue => HirStmt::Continue,
+            StmtKind::Break => HirStmt::Break,
+            StmtKind::Continue => HirStmt::Continue,
             _ => unreachable!("Parser should not allow this at this scope"),
         }
     }
@@ -278,8 +278,8 @@ impl HIRLowerer {
 
     /// Lowers a single AST Expr into an HirExpr.
     fn lower_expr(&mut self, expr: Expr) -> HirExpr {
-        let (kind, type_) = match expr {
-            Expr::Name(name) => match self.find_name(name) {
+        let (kind, type_) = match expr.node {
+            ExprKind::Name(name) => match self.find_name(name) {
                 AssignLhs::Local(lid) => {
                     (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
                 }
@@ -287,15 +287,15 @@ impl HIRLowerer {
                     (HirExprKind::Global(gid), self.global_types[gid.0].clone())
                 }
             },
-            Expr::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
-            Expr::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
-            Expr::FloatLiteral(float) => (HirExprKind::FloatLiteral(float), Type::Float),
-            Expr::StringLiteral(string) => {
+            ExprKind::IntLiteral(int) => (HirExprKind::IntLiteral(int), Type::Int),
+            ExprKind::BoolLiteral(boolean) => (HirExprKind::BoolLiteral(boolean), Type::Bool),
+            ExprKind::FloatLiteral(float) => (HirExprKind::FloatLiteral(float), Type::Float),
+            ExprKind::StringLiteral(string) => {
                 (HirExprKind::StringLiteral(string.to_string()), Type::String)
             }
-            Expr::UnOp(op, rhs) => {
+            ExprKind::UnOp(op, rhs) => {
                 let rhs = self.lower_expr(*rhs);
-                match op {
+                match op.node {
                     ast::UnOp::Negate => {
                         assert!(rhs.type_ == Type::Int || rhs.type_ == Type::Float); // TODO: Errors
                         (
@@ -319,14 +319,14 @@ impl HIRLowerer {
                     }
                 }
             }
-            Expr::BinOp(lhs, op, rhs) => {
+            ExprKind::BinOp(lhs, op, rhs) => {
                 let mut lhs = self.lower_expr(*lhs);
                 let mut rhs = self.lower_expr(*rhs);
 
                 if lhs.type_ != rhs.type_ {
                     (lhs, rhs) = self.cast_bin(lhs, rhs);
                 }
-                let op = match op {
+                let op = match op.node {
                     ast::BinOp::Add => {
                         if lhs.type_ == Type::String {
                             let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?
@@ -483,7 +483,7 @@ impl HIRLowerer {
 
                 (HirExprKind::Binary(op, Box::new(lhs), Box::new(rhs)), type_)
             }
-            Expr::Call(callee, args) => {
+            ExprKind::Call(callee, args) => {
                 let mut lowered_args = vec![];
                 let mut arg_types = vec![];
                 for arg in args.clone().into_iter() {
@@ -497,7 +497,7 @@ impl HIRLowerer {
                     return_type: None,
                 };
 
-                let (sig, func_id) = if let Expr::Name(name) = *callee {
+                let (sig, func_id) = if let ExprKind::Name(name) = callee.node {
                     if let Some(func_list) = self.functions.get(name) {
                         func_list
                             .iter()
@@ -589,14 +589,24 @@ impl HIRLowerer {
 
 #[cfg(test)]
 mod test {
-    use parser::ast::{Expr, Stmt};
+    use parser::{
+        ast::{ExprKind, StmtKind},
+        spans::{Span, Spanned},
+    };
 
     use crate::passes::hir::lowering::HIRLowerer;
+
+    fn s<T>(node: T) -> Spanned<T> {
+        Spanned {
+            node,
+            span: Span::DUMMY,
+        }
+    }
 
     #[test]
     #[should_panic]
     fn non_declared_names_fail() {
-        let expr = Expr::Name("a");
+        let expr = s(ExprKind::Name("a"));
         let mut tlowerer = HIRLowerer::new();
         let _ = tlowerer.lower_expr(expr);
     }
@@ -604,11 +614,11 @@ mod test {
     #[test]
     #[should_panic]
     fn if_must_have_boolean() {
-        let stmt = Stmt::If {
-            cond: Expr::IntLiteral(0),
+        let stmt = s(StmtKind::If {
+            cond: s(ExprKind::IntLiteral(0)),
             then: vec![], // Bodies don't matter here; we only care about the condition
             else_: vec![],
-        };
+        });
 
         let mut lowerer = HIRLowerer::new();
         let _ = lowerer.lower_stmt(stmt);
@@ -617,10 +627,10 @@ mod test {
     #[test]
     #[should_panic]
     fn while_must_have_boolean() {
-        let stmt = Stmt::While {
-            cond: Expr::IntLiteral(0),
+        let stmt = s(StmtKind::While {
+            cond: s(ExprKind::IntLiteral(0)),
             body: vec![], // Bodies don't matter here; we only care about the condition
-        };
+        });
 
         let mut lowerer = HIRLowerer::new();
         let _ = lowerer.lower_stmt(stmt);
@@ -629,11 +639,11 @@ mod test {
     #[test]
     #[should_panic]
     fn var_must_have_correct_type() {
-        let stmt = Stmt::VarDecl {
+        let stmt = s(StmtKind::VarDecl {
             name: "test",
             type_: Some("bool"),
-            initializer: Expr::IntLiteral(0),
-        };
+            initializer: s(ExprKind::IntLiteral(0)),
+        });
         let mut lowerer = HIRLowerer::new();
         let _ = lowerer.lower_stmt(stmt);
     }
