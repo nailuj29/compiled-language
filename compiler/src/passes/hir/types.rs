@@ -75,7 +75,7 @@ impl FuncSig {
             Type::Int => 'i',
             Type::String => 's',
             Type::Void => 'v',
-            _ => unreachable!("Illegal parameter type"),
+            _ => unreachable!("Illegal return type"),
         });
 
         mangled
