@@ -499,10 +499,12 @@ impl HIRLowerer {
 
                 let (sig, func_id) = if let ExprKind::Name(name) = callee.node {
                     if let Some(func_list) = self.functions.get(name) {
-                        func_list
+                        let best = func_list
                             .iter()
                             .max_by_key(|func| func.0.param_similarity(expected_sig.clone()))
-                            .unwrap()
+                            .unwrap();
+                        assert!(best.0.param_similarity(expected_sig.clone()) > 0);
+                        best
                     } else {
                         let bif_descs = BIFS.get(name).unwrap();
                         let best_desc = bif_descs
