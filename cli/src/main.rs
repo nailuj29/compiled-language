@@ -56,14 +56,24 @@ fn main() {
 }
 
 fn build_file(file: PathBuf, rt_path: String) -> String {
-    let bytes = fs::read(&file).unwrap();
+    let file_name = file.iter().last().unwrap().to_str().unwrap();
+    let bytes = match fs::read(&file) {
+        Ok(bytes) => bytes,
+        _ => {
+            Report::build(ariadne::ReportKind::Error, (file_name, 0..0))
+                .with_message(format!("File {file_name} does not exist"))
+                .finish()
+                .eprint((file_name, Source::from("")))
+                .unwrap();
+            exit(1)
+        }
+    };
     let code = str::from_utf8(&bytes).unwrap();
     let ast = parser::parse(code).unwrap();
 
     let mut lowerer = HIRLowerer::new();
 
-    let file_name = file.iter().last().unwrap();
-    let real_name = file_name.to_str().unwrap().split(".").next().unwrap();
+    let real_name = file_name.split(".").next().unwrap();
     let lowerer_result = lowerer.lower_program(real_name, ast);
     match lowerer_result {
         Ok(hir) => {
@@ -104,20 +114,20 @@ fn build_file(file: PathBuf, rt_path: String) -> String {
             Report::build(
                 ariadne::ReportKind::Error,
                 (
-                    file_name.to_str().unwrap(),
+                    file_name,
                     compile_err.location.start..compile_err.location.end,
                 ),
             )
             .with_label(
                 Label::new((
-                    file_name.to_str().unwrap(),
+                    file_name,
                     compile_err.location.start..compile_err.location.end,
                 ))
                 .with_message(compile_err.message)
                 .with_color(Color::Red),
             )
             .finish()
-            .eprint((file_name.to_str().unwrap(), Source::from(code)))
+            .eprint((file_name, Source::from(code)))
             .unwrap();
             exit(1);
         }
