@@ -1,0 +1,556 @@
+use super::*;
+
+fn s<T>(node: T) -> Spanned<T> {
+    Spanned {
+        node,
+        span: Span::DUMMY,
+    }
+}
+
+fn strip_expr_spans(expr: Expr<'_>) -> Expr<'_> {
+    let node = match expr.node {
+        ExprKind::BinOp(lhs, op, rhs) => ExprKind::BinOp(
+            Box::new(strip_expr_spans(*lhs)),
+            s(op.node),
+            Box::new(strip_expr_spans(*rhs)),
+        ),
+        ExprKind::UnOp(op, rhs) => ExprKind::UnOp(s(op.node), Box::new(strip_expr_spans(*rhs))),
+        ExprKind::Call(callee, args) => ExprKind::Call(
+            Box::new(strip_expr_spans(*callee)),
+            args.into_iter().map(strip_expr_spans).collect(),
+        ),
+        other => other,
+    };
+    s(node)
+}
+
+fn strip_stmt_spans(stmt: Stmt<'_>) -> Stmt<'_> {
+    let node = match stmt.node {
+        StmtKind::Expr(expr) => StmtKind::Expr(strip_expr_spans(expr)),
+        StmtKind::FunctionDecl {
+            name,
+            return_type,
+            args,
+            arg_types,
+            body,
+        } => StmtKind::FunctionDecl {
+            name,
+            return_type,
+            args,
+            arg_types,
+            body: body.into_iter().map(strip_stmt_spans).collect(),
+        },
+        StmtKind::VarDecl {
+            name,
+            type_,
+            initializer,
+        } => StmtKind::VarDecl {
+            name,
+            type_,
+            initializer: strip_expr_spans(initializer),
+        },
+        StmtKind::Return(expr) => StmtKind::Return(expr.map(strip_expr_spans)),
+        StmtKind::If { cond, then, else_ } => StmtKind::If {
+            cond: strip_expr_spans(cond),
+            then: then.into_iter().map(strip_stmt_spans).collect(),
+            else_: else_.into_iter().map(strip_stmt_spans).collect(),
+        },
+        StmtKind::While { cond, body } => StmtKind::While {
+            cond: strip_expr_spans(cond),
+            body: body.into_iter().map(strip_stmt_spans).collect(),
+        },
+        StmtKind::Assignment(name, rhs) => StmtKind::Assignment(name, strip_expr_spans(rhs)),
+        StmtKind::Break => StmtKind::Break,
+        StmtKind::Continue => StmtKind::Continue,
+    };
+    s(node)
+}
+
+fn parse_src_expr(source: &str) -> Result<Expr<'_>, Error<Rule>> {
+    let mut pairs = LanguageParser::parse(Rule::expr, source)?;
+
+    Ok(parse_expr(pairs.next().unwrap().into_inner()))
+}
+
+fn parse_src_expr_unspanned(source: &str) -> Result<Expr<'_>, Error<Rule>> {
+    parse_src_expr(source).map(strip_expr_spans)
+}
+
+fn parse_unspanned(source: &str) -> Result<Vec<Stmt<'_>>, Error<Rule>> {
+    Ok(parse(source)?.into_iter().map(strip_stmt_spans).collect())
+}
+
+#[test]
+fn test_expr_simple() {
+    let parsed = parse_src_expr_unspanned("2 + 2 * 10").unwrap();
+    let expected = s(ExprKind::BinOp(
+        Box::new(s(ExprKind::IntLiteral(2))),
+        s(BinOp::Add),
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::IntLiteral(2))),
+            s(BinOp::Mul),
+            Box::new(s(ExprKind::IntLiteral(10))),
+        ))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_floats() {
+    let parsed = parse_src_expr_unspanned("2.5 + 2.0 * 10.123").unwrap();
+    let expected = s(ExprKind::BinOp(
+        Box::new(s(ExprKind::FloatLiteral(2.5))),
+        s(BinOp::Add),
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::FloatLiteral(2.0))),
+            s(BinOp::Mul),
+            Box::new(s(ExprKind::FloatLiteral(10.123))),
+        ))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_string() {
+    let parsed = parse_src_expr_unspanned("\"Hello, world!\"").unwrap();
+    let expected = s(ExprKind::StringLiteral("Hello, world!"));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_boolean() {
+    // TODO: update this after boolean ops have been added
+    let parsed = parse_src_expr_unspanned("true").unwrap();
+    let expected = s(ExprKind::BoolLiteral(true));
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_parens() {
+    let parsed = parse_src_expr_unspanned("(2 + 2) * 10").unwrap();
+    let expected = s(ExprKind::BinOp(
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::IntLiteral(2))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::IntLiteral(2))),
+        ))),
+        s(BinOp::Mul),
+        Box::new(s(ExprKind::IntLiteral(10))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_names() {
+    let parsed = parse_src_expr_unspanned("a + b * c").unwrap();
+    let expected = s(ExprKind::BinOp(
+        Box::new(s(ExprKind::Name("a"))),
+        s(BinOp::Add),
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::Name("b"))),
+            s(BinOp::Mul),
+            Box::new(s(ExprKind::Name("c"))),
+        ))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_negate() {
+    let parsed = parse_src_expr_unspanned("-(2 + 2)").unwrap();
+    let expected = s(ExprKind::UnOp(
+        s(UnOp::Negate),
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::IntLiteral(2))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::IntLiteral(2))),
+        ))),
+    ));
+
+    assert_eq!(parsed, expected);
+
+    let parsed = parse_src_expr_unspanned("-2 + 2").unwrap();
+    let expected = s(ExprKind::BinOp(
+        Box::new(s(ExprKind::UnOp(
+            s(UnOp::Negate),
+            Box::new(s(ExprKind::IntLiteral(2))),
+        ))),
+        s(BinOp::Add),
+        Box::new(s(ExprKind::IntLiteral(2))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_not() {
+    let parsed = parse_src_expr_unspanned("not 2 == 2").unwrap();
+    let expected = s(ExprKind::UnOp(
+        s(UnOp::Not),
+        Box::new(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::IntLiteral(2))),
+            s(BinOp::Eq),
+            Box::new(s(ExprKind::IntLiteral(2))),
+        ))),
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_call() {
+    let parsed = parse_src_expr_unspanned("add(2, 2 + 2)").unwrap();
+    let expected = s(ExprKind::Call(
+        Box::new(s(ExprKind::Name("add"))),
+        vec![
+            s(ExprKind::IntLiteral(2)),
+            s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            )),
+        ],
+    ));
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_func_decl() {
+    let parsed = parse_unspanned(
+        r#"func test(a: int, b: int)
+        2 + 2
+        4 + 4"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test",
+        args: vec!["a", "b"],
+        arg_types: vec!["int", "int"],
+        return_type: None,
+        body: vec![
+            s(StmtKind::Expr(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            )))),
+            s(StmtKind::Expr(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(4))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(4))),
+            )))),
+        ],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_var_decl() {
+    let parsed = parse_unspanned(
+        r#"func test()
+        var four: int = 2 + 2"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test",
+        args: vec![],
+        arg_types: vec![],
+        return_type: None,
+        body: vec![s(StmtKind::VarDecl {
+            name: "four",
+            type_: Some("int"),
+            initializer: s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            )),
+        })],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_empty_return() {
+    let parsed = parse_unspanned(
+        r#"func test()
+        return"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test",
+        args: vec![],
+        arg_types: vec![],
+        return_type: None,
+        body: vec![s(StmtKind::Return(None))],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_var_assign() {
+    let parsed = parse_unspanned(
+        r#"func test()
+        var four: int = 2 + 2
+        four = 2 * 2"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test",
+        args: vec![],
+        arg_types: vec![],
+        return_type: None,
+        body: vec![
+            s(StmtKind::VarDecl {
+                name: "four",
+                type_: Some("int"),
+                initializer: s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )),
+            }),
+            s(StmtKind::Assignment(
+                "four",
+                s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Mul),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )),
+            )),
+        ],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_multiple_func_decl() {
+    let parsed = parse_unspanned(
+        r#"func test(a: int, b: int)
+        2 + 2
+
+func test2(a: int, b: int, c: int) -> int
+    4 + 4"#,
+    )
+    .unwrap();
+    let expected = vec![
+        s(StmtKind::FunctionDecl {
+            name: "test",
+            return_type: None,
+            args: vec!["a", "b"],
+            arg_types: vec!["int", "int"],
+            body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            ))))],
+        }),
+        s(StmtKind::FunctionDecl {
+            name: "test2",
+            return_type: Some("int"),
+            args: vec!["a", "b", "c"],
+            arg_types: vec!["int", "int", "int"],
+            body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(4))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(4))),
+            ))))],
+        }),
+    ];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_return_stmt() {
+    let parsed = parse_unspanned(
+        r#"func add(a: int, b: int) -> int
+        return a + b"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "add",
+        return_type: Some("int"),
+        args: vec!["a", "b"],
+        arg_types: vec!["int", "int"],
+        body: vec![s(StmtKind::Return(Some(s(ExprKind::BinOp(
+            Box::new(s(ExprKind::Name("a"))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::Name("b"))),
+        )))))],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_if_stmt() {
+    let parsed = parse_unspanned(
+        r#"func max(a: int, b: int) -> int
+        if a > b
+            return a
+        else
+            return b"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "max",
+        return_type: Some("int"),
+        args: vec!["a", "b"],
+        arg_types: vec!["int", "int"],
+        body: vec![s(StmtKind::If {
+            cond: s(ExprKind::BinOp(
+                Box::new(s(ExprKind::Name("a"))),
+                s(BinOp::Gt),
+                Box::new(s(ExprKind::Name("b"))),
+            )),
+            then: vec![s(StmtKind::Return(Some(s(ExprKind::Name("a")))))],
+            else_: vec![s(StmtKind::Return(Some(s(ExprKind::Name("b")))))],
+        })],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_while_loop() {
+    let parsed = parse_unspanned(
+        r#"func loop()
+        var count = 0
+        while count < 10
+            count = count + 1"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "loop",
+        return_type: None,
+        args: vec![],
+        arg_types: vec![],
+        body: vec![
+            s(StmtKind::VarDecl {
+                name: "count",
+                type_: None,
+                initializer: s(ExprKind::IntLiteral(0)),
+            }),
+            s(StmtKind::While {
+                cond: s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::Name("count"))),
+                    s(BinOp::Lt),
+                    Box::new(s(ExprKind::IntLiteral(10))),
+                )),
+                body: vec![s(StmtKind::Assignment(
+                    "count",
+                    s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::Name("count"))),
+                        s(BinOp::Add),
+                        Box::new(s(ExprKind::IntLiteral(1))),
+                    )),
+                ))],
+            }),
+        ],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_comments() {
+    let parsed = parse_unspanned(
+        r#"# top-level comment
+func test(a: int) -> int # func header comment
+    # comment at start of block
+    var s = "not # a comment" # trailing comment on var
+    while a > 0 # trailing comment on while
+        # comment inside while
+        if a == 1 # trailing comment on if
+            break # trailing comment on break
+        # comment before else
+        else # trailing comment on else
+            continue # trailing comment on continue
+    return a # trailing comment at EOF"#,
+    )
+    .unwrap();
+
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test",
+        return_type: Some("int"),
+        args: vec!["a"],
+        arg_types: vec!["int"],
+        body: vec![
+            s(StmtKind::VarDecl {
+                name: "s",
+                type_: None,
+                initializer: s(ExprKind::StringLiteral("not # a comment")),
+            }),
+            s(StmtKind::While {
+                cond: s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::Name("a"))),
+                    s(BinOp::Gt),
+                    Box::new(s(ExprKind::IntLiteral(0))),
+                )),
+                body: vec![s(StmtKind::If {
+                    cond: s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::Name("a"))),
+                        s(BinOp::Eq),
+                        Box::new(s(ExprKind::IntLiteral(1))),
+                    )),
+                    then: vec![s(StmtKind::Break)],
+                    else_: vec![s(StmtKind::Continue)],
+                })],
+            }),
+            s(StmtKind::Return(Some(s(ExprKind::Name("a"))))),
+        ],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_expr_spans() {
+    let src = "add(-2, 3 * 10)";
+    let expr = parse_src_expr(src).unwrap();
+    assert_eq!(&src[expr.span.start..expr.span.end], "add(-2, 3 * 10)");
+
+    let ExprKind::Call(callee, args) = expr.node else {
+        panic!("expected call");
+    };
+    assert_eq!(&src[callee.span.start..callee.span.end], "add");
+    assert_eq!(&src[args[0].span.start..args[0].span.end], "-2");
+    assert_eq!(&src[args[1].span.start..args[1].span.end], "3 * 10");
+
+    let ExprKind::UnOp(op, rhs) = &args[0].node else {
+        panic!("expected unary op");
+    };
+    assert_eq!(&src[op.span.start..op.span.end], "-");
+    assert_eq!(&src[rhs.span.start..rhs.span.end], "2");
+
+    let ExprKind::BinOp(lhs, op, rhs) = &args[1].node else {
+        panic!("expected binary op");
+    };
+    assert_eq!(&src[lhs.span.start..lhs.span.end], "3");
+    assert_eq!(&src[op.span.start..op.span.end], "*");
+    assert_eq!(&src[rhs.span.start..rhs.span.end], "10");
+}
+
+#[test]
+fn test_stmt_spans() {
+    let src = r#"func f()
+    var x = 1 + 2
+    return x"#;
+    let stmts = parse(src).unwrap();
+    assert_eq!(&src[stmts[0].span.start..stmts[0].span.end], src);
+
+    let StmtKind::FunctionDecl { body, .. } = &stmts[0].node else {
+        panic!("expected function decl");
+    };
+    assert_eq!(&src[body[0].span.start..body[0].span.end], "var x = 1 + 2");
+    assert_eq!(&src[body[1].span.start..body[1].span.end], "return x");
+}

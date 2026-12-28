@@ -1,0 +1,137 @@
+use parser::ast::{Stmt, StmtKind};
+
+use crate::{
+    CompileError, HIRLowerer,
+    passes::hir::types::{
+        AssignLhs, GlobalId, HirBlock, HirExpr, HirExprKind, HirStmt, LocalId, Type,
+    },
+};
+
+impl HIRLowerer {
+    /// Lowers a group of AST statements into an HirBlock
+    pub(super) fn lower_block(&mut self, block: Vec<Stmt>) -> Result<HirBlock, CompileError> {
+        self.scopes.push_new_scope();
+        let body: Result<Vec<_>, _> = block
+            .into_iter()
+            .map(|stmt| self.lower_stmt(stmt))
+            .collect();
+        self.scopes.pop_scope();
+
+        Ok(HirBlock {
+            stmts: body?,
+            tail: None,
+        })
+    }
+
+    /// Lowers a single AST Stmt into an HIRStmt
+    pub(super) fn lower_stmt(&mut self, stmt: Stmt) -> Result<HirStmt, CompileError> {
+        let res = match stmt.node {
+            StmtKind::Assignment(name, rhs) => {
+                let expr = self.lower_expr(rhs.clone())?;
+                let lhs = self.find_name(name).unwrap();
+                match lhs {
+                    AssignLhs::Global(GlobalId(gid)) => {
+                        let global_type = self.global_types[gid].clone();
+                        if global_type != expr.type_ {
+                            return Err(CompileError {
+                                location: rhs.span,
+                                message: "Incorrect type".to_string(),
+                            });
+                        }
+                    }
+                    AssignLhs::Local(LocalId(lid)) => {
+                        let local_type = self.locals[lid].type_.clone();
+                        if local_type != expr.type_ {
+                            return Err(CompileError {
+                                location: rhs.span,
+                                message: "Incorrect type".to_string(),
+                            });
+                        }
+                    }
+                }
+                HirStmt::Assign(lhs, expr)
+            }
+            StmtKind::Expr(expr) => {
+                let expr = self.lower_expr(expr)?;
+                HirStmt::Expr(expr)
+            }
+            StmtKind::VarDecl {
+                name,
+                type_,
+                initializer,
+            } => {
+                let init = self.lower_expr(initializer.clone())?;
+                if !type_.map_or(true, |ty| init.type_ == ty.into()) {
+                    return Err(CompileError {
+                        location: initializer.span,
+                        message: "Incorrect type for variable initializer".to_string(),
+                    });
+                }
+                let lid = self.next_local_id(name, init.type_.clone());
+                HirStmt::Assign(AssignLhs::Local(lid), init)
+            }
+            StmtKind::If { cond, then, else_ } => {
+                let cond_expr = self.lower_expr(cond.clone())?;
+                let then = self.lower_block(then)?;
+                let else_ = self.lower_block(else_)?;
+
+                if cond_expr.type_ != Type::Bool {
+                    return Err(CompileError {
+                        location: cond.span,
+                        message: "If statement condition must be a boolean".to_string(),
+                    });
+                }
+
+                HirStmt::Expr(HirExpr {
+                    type_: Type::Void,
+                    kind: HirExprKind::If {
+                        cond: Box::new(cond_expr),
+                        then: then,
+                        else_: else_,
+                    },
+                })
+            }
+            StmtKind::Return(expr) => {
+                let lowered_expr = expr.map(|x| self.lower_expr(x)).transpose()?;
+
+                HirStmt::Return(lowered_expr)
+            }
+            StmtKind::While { cond, body } => {
+                let cond_expr = self.lower_expr(cond.clone())?;
+
+                if cond_expr.type_ != Type::Bool {
+                    return Err(CompileError {
+                        location: cond.span,
+                        message: "While loop condition must be a boolean".to_string(),
+                    });
+                }
+
+                let cond_check = HirStmt::Expr(HirExpr {
+                    type_: Type::Void,
+                    kind: HirExprKind::If {
+                        cond: Box::new(cond_expr),
+                        then: HirBlock {
+                            stmts: vec![],
+                            tail: None,
+                        },
+                        else_: HirBlock {
+                            stmts: vec![HirStmt::Break],
+                            tail: None,
+                        },
+                    },
+                });
+
+                let mut body = self.lower_block(body)?;
+
+                body.stmts.insert(0, cond_check);
+
+                HirStmt::Loop(body)
+            }
+            StmtKind::Break => HirStmt::Break,
+            StmtKind::Continue => HirStmt::Continue,
+            _ => unreachable!("Parser should not allow this at this scope"),
+        };
+
+        Ok(res)
+    }
+}
