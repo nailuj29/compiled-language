@@ -88,6 +88,7 @@ impl<'a> FunctionTranslator<'a> {
                 self.builder.switch_to_block(end_block);
                 self.builder.seal_block(body_block);
                 self.builder.seal_block(end_block);
+                self.loops.pop();
             }
             HirStmt::Break => {
                 self.has_terminator = true;
