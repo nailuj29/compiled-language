@@ -15,28 +15,28 @@ pub static BIFS: LazyLock<HashMap<String, Vec<BIFDescriptor>>> = LazyLock::new(|
         "print".to_string(),
         vec![
             BIFDescriptor {
-                link_name: "__bif_print".to_string(),
+                link_name: "$$3bif5print1sv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::String],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printFloat".to_string(),
+                link_name: "$$3bif5print1fv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Float],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printInt".to_string(),
+                link_name: "$$3bif5print1iv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Int],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printBool".to_string(),
+                link_name: "$$3bif5print1bv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Bool],
                     return_type: None,
@@ -49,28 +49,28 @@ pub static BIFS: LazyLock<HashMap<String, Vec<BIFDescriptor>>> = LazyLock::new(|
         "println".to_string(),
         vec![
             BIFDescriptor {
-                link_name: "__bif_println".to_string(),
+                link_name: "$$3bif7println1sv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::String],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printlnInt".to_string(),
+                link_name: "$$3bif7println1iv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Int],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printlnFloat".to_string(),
+                link_name: "$$3bif7println1fv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Float],
                     return_type: None,
                 },
             },
             BIFDescriptor {
-                link_name: "__bif_printlnBool".to_string(),
+                link_name: "$$3bif7println1bv".to_string(),
                 sig: FuncSig {
                     param_types: vec![Type::Bool],
                     return_type: None,

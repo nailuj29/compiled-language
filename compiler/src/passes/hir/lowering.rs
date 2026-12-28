@@ -400,7 +400,7 @@ impl HIRLowerer {
                             return Ok(HirExpr {
                                 type_: Type::String,
                                 kind: HirExprKind::BIFCall(
-                                    "__op_string__plus".to_string(),
+                                    "$$3bif12stringConcat2sss".to_string(),
                                     sig,
                                     vec![lhs, rhs],
                                 ),
@@ -441,7 +441,7 @@ impl HIRLowerer {
                             return Ok(HirExpr {
                                 type_: Type::Bool,
                                 kind: HirExprKind::BIFCall(
-                                    "__op_string__eq".to_string(),
+                                    "$$3bif8stringEq2ssb".to_string(),
                                     sig,
                                     vec![lhs, rhs],
                                 ),
@@ -462,7 +462,7 @@ impl HIRLowerer {
                             let eq = HirExpr {
                                 type_: Type::Bool,
                                 kind: HirExprKind::BIFCall(
-                                    "__op_string__eq".to_string(),
+                                    "$$3bif8stringEq2ssb".to_string(),
                                     sig,
                                     vec![lhs, rhs],
                                 ),

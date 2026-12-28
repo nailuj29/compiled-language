@@ -9,7 +9,7 @@ pub const String = extern struct {
 };
 
 /// Concatenates two strings, allocating a new string to the heap
-pub export fn stringConcat(a: *String, b: *String) callconv(.c) *String {
+pub fn stringConcat(a: *String, b: *String) callconv(.c) *String {
     const newString = gc.alloc(String);
     const newLen = a.len + b.len;
     newString.len = newLen;
@@ -22,7 +22,7 @@ pub export fn stringConcat(a: *String, b: *String) callconv(.c) *String {
 }
 
 /// Checks if two strings are equal
-pub export fn stringEqual(a: *String, b: *String) callconv(.c) bool {
+pub fn stringEqual(a: *String, b: *String) callconv(.c) bool {
     if (a.len != b.len) return false;
 
     for (a.ptr[0..a.len], 0..) |c, i| {
@@ -33,6 +33,6 @@ pub export fn stringEqual(a: *String, b: *String) callconv(.c) bool {
 }
 
 comptime {
-    @export(&stringConcat, .{ .name = "__op_string__plus" });
-    @export(&stringEqual, .{ .name = "__op_string__eq" });
+    @export(&stringConcat, .{ .name = "$$3bif12stringConcat2sss" });
+    @export(&stringEqual, .{ .name = "$$3bif8stringEq2ssb" });
 }

@@ -69,12 +69,12 @@ pub fn printlnFloat(num: f64) callconv(.c) void {
 }
 
 comptime {
-    @export(&println, .{ .name = "__bif_println" });
-    @export(&printlnInt, .{ .name = "__bif_printlnInt" });
-    @export(&printlnFloat, .{ .name = "__bif_printlnFloat" });
-    @export(&printlnBool, .{ .name = "__bif_printlnBool" });
-    @export(&print, .{ .name = "__bif_print" });
-    @export(&printInt, .{ .name = "__bif_printInt" });
-    @export(&printFloat, .{ .name = "__bif_printFloat" });
-    @export(&printBool, .{ .name = "__bif_printBool" });
+    @export(&println, .{ .name = "$$3bif7println1sv" });
+    @export(&printlnInt, .{ .name = "$$3bif7println1iv" });
+    @export(&printlnFloat, .{ .name = "$$3bif7println1fv" });
+    @export(&printlnBool, .{ .name = "$$3bif7println1bv" });
+    @export(&print, .{ .name = "$$3bif5print1sv" });
+    @export(&printInt, .{ .name = "$$3bif5print1iv" });
+    @export(&printFloat, .{ .name = "$$3bif5print1fv" });
+    @export(&printBool, .{ .name = "$$3bif5print1bv" });
 }
