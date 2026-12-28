@@ -9,9 +9,13 @@ use pest::{
 };
 use pest_derive::Parser;
 
-use crate::ast::{BinOp, Expr, Stmt, UnOp};
+use crate::{
+    ast::{BinOp, Expr, ExprKind, Stmt, StmtKind, UnOp},
+    spans::{Span, Spanned},
+};
 
 pub mod ast;
+pub mod spans;
 
 /// The Pratt parser, used to parse expressions while handling operator precedence properly.
 static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
@@ -42,16 +46,36 @@ struct LanguageParser;
 /// Expression must be a valid expression emitted by the parser, or this function will panic.
 fn parse_expr(pairs: Pairs<Rule>) -> Expr {
     PRATT_PARSER
-        .map_primary(|primary| match primary.as_rule() {
-            Rule::int_literal => Expr::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
-            Rule::float_literal => Expr::FloatLiteral(primary.as_str().parse::<f64>().unwrap()),
-            Rule::bool_literal => Expr::BoolLiteral(primary.as_str() == "true"),
-            Rule::expr => parse_expr(primary.into_inner()),
-            Rule::name => Expr::Name(primary.as_str()),
-            Rule::string_literal => Expr::StringLiteral(primary.as_str().trim_matches('"')),
-            rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
+        .map_primary(|primary| {
+            let span = primary.as_span().into();
+            match primary.as_rule() {
+                Rule::int_literal => Expr {
+                    span,
+                    node: ExprKind::IntLiteral(primary.as_str().parse::<i64>().unwrap()),
+                },
+                Rule::float_literal => Expr {
+                    span,
+                    node: ExprKind::FloatLiteral(primary.as_str().parse::<f64>().unwrap()),
+                },
+                Rule::bool_literal => Expr {
+                    span,
+                    node: ExprKind::BoolLiteral(primary.as_str() == "true"),
+                },
+                Rule::expr => parse_expr(primary.into_inner()),
+                Rule::name => Expr {
+                    span,
+                    node: ExprKind::Name(primary.as_str()),
+                },
+                Rule::string_literal => Expr {
+                    span,
+                    node: ExprKind::StringLiteral(primary.as_str().trim_matches('"')),
+                },
+                rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
+            }
         })
         .map_infix(|lhs, op, rhs| {
+            let span = lhs.span.merge(rhs.span);
+            let op_span = op.as_span().into();
             let op = match op.as_rule() {
                 Rule::plus => BinOp::Add,
                 Rule::minus => BinOp::Sub,
@@ -67,31 +91,58 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 Rule::or => BinOp::Or,
                 rule => unreachable!("Expr::parse expected infix op, found {:?}", rule),
             };
-            Expr::BinOp(Box::new(lhs), op, Box::new(rhs))
+            Expr {
+                span,
+                node: ExprKind::BinOp(
+                    Box::new(lhs),
+                    Spanned {
+                        node: op,
+                        span: op_span,
+                    },
+                    Box::new(rhs),
+                ),
+            }
         })
         .map_prefix(|op, rhs| {
+            let op_span: Span = op.as_span().into();
+            let span = op_span.merge(rhs.span);
             let op = match op.as_rule() {
                 Rule::unary_minus => UnOp::Negate,
                 Rule::not => UnOp::Not,
                 rule => unreachable!("Expr::parse expected prefix op, found {:?}", rule),
             };
 
-            Expr::UnOp(op, Box::new(rhs))
+            Expr {
+                span,
+                node: ExprKind::UnOp(
+                    Spanned {
+                        node: op,
+                        span: op_span,
+                    },
+                    Box::new(rhs),
+                ),
+            }
         })
-        .map_postfix(|lhs, op| match op.as_rule() {
-            Rule::call => Expr::Call(
-                Box::new(lhs),
-                op.into_inner()
-                    .map(|expr| parse_expr(expr.into_inner()))
-                    .collect(),
-            ),
-            rule => unreachable!("Expr::parse expected prefix op, found {:?}", rule),
+        .map_postfix(|lhs, op| {
+            let span = lhs.span.merge(op.as_span().into());
+            match op.as_rule() {
+                Rule::call => Expr {
+                    span,
+                    node: ExprKind::Call(
+                        Box::new(lhs),
+                        op.into_inner()
+                            .map(|expr| parse_expr(expr.into_inner()))
+                            .collect(),
+                    ),
+                },
+                rule => unreachable!("Expr::parse expected prefix op, found {:?}", rule),
+            }
         })
         .parse(pairs)
 }
 
-/// Parses an if statement, returning a [Stmt::If]
-fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
+/// Parses an if statement, returning a [StmtKind::If]
+fn parse_if_stmt(mut pairs: Pairs<Rule>) -> StmtKind {
     let cond = parse_expr(pairs.next().unwrap().into_inner());
     let mut then = vec![];
     let parsed_if_body = pairs.next().unwrap();
@@ -107,11 +158,11 @@ fn parse_if_stmt(mut pairs: Pairs<Rule>) -> Stmt {
         }
     }
 
-    Stmt::If { cond, then, else_ }
+    StmtKind::If { cond, then, else_ }
 }
 
-/// Parses a while loop, returning a [Stmt::While]
-fn parse_while_loop(mut pairs: Pairs<Rule>) -> Stmt {
+/// Parses a while loop, returning a [StmtKind::While]
+fn parse_while_loop(mut pairs: Pairs<Rule>) -> StmtKind {
     let cond = parse_expr(pairs.next().unwrap().into_inner());
     let mut body = vec![];
     let parsed_body = pairs.next().unwrap();
@@ -120,11 +171,11 @@ fn parse_while_loop(mut pairs: Pairs<Rule>) -> Stmt {
         body.push(parse_stmt(stmt));
     }
 
-    Stmt::While { cond, body }
+    StmtKind::While { cond, body }
 }
 
-/// Parses a variable declaration, returning a [Stmt::VarDecl]
-fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
+/// Parses a variable declaration, returning a [StmtKind::VarDecl]
+fn parse_var_decl(mut pairs: Pairs<Rule>) -> StmtKind {
     let name = pairs.next().unwrap().as_str();
 
     let type_or_init = pairs.next().unwrap();
@@ -138,7 +189,7 @@ fn parse_var_decl(mut pairs: Pairs<Rule>) -> Stmt {
         (None, parse_expr(type_or_init.into_inner()))
     };
 
-    Stmt::VarDecl {
+    StmtKind::VarDecl {
         name,
         type_,
         initializer,
@@ -154,32 +205,35 @@ fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
     }
 }
 
-fn parse_assign_stmt(mut pairs: Pairs<Rule>) -> Stmt {
+fn parse_assign_stmt(mut pairs: Pairs<Rule>) -> StmtKind {
     let name = pairs.next().unwrap().as_str();
     let rhs = parse_expr(pairs.next().unwrap().into_inner());
 
-    Stmt::Assignment(name, rhs)
+    StmtKind::Assignment(name, rhs)
 }
 
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.
 /// Will panic if called when a statement has not been parsed in the argument.
 fn parse_stmt(pair: Pair<Rule>) -> Stmt {
-    match pair.as_rule() {
+    let span = pair.as_span().into();
+    let node = match pair.as_rule() {
         Rule::assign_stmt => parse_assign_stmt(pair.into_inner()),
-        Rule::expr_stmt => Stmt::Expr(parse_expr(pair.into_inner())),
-        Rule::return_stmt => Stmt::Return(parse_return_value(pair.into_inner())),
+        Rule::expr_stmt => StmtKind::Expr(parse_expr(pair.into_inner())),
+        Rule::return_stmt => StmtKind::Return(parse_return_value(pair.into_inner())),
         Rule::if_stmt => parse_if_stmt(pair.into_inner()),
         Rule::while_loop => parse_while_loop(pair.into_inner()),
         Rule::var_decl => parse_var_decl(pair.into_inner()),
-        Rule::break_stmt => Stmt::Break,
-        Rule::continue_stmt => Stmt::Continue,
+        Rule::break_stmt => StmtKind::Break,
+        Rule::continue_stmt => StmtKind::Continue,
         rule => unreachable!("Stmt::parse expected statement, found {:?}", rule),
-    }
+    };
+
+    Stmt { span, node }
 }
 
 /// Parses a single function declaration, taking a [pest::iterator::Pairs] extracted by [parse_decl] as an argument.
 /// The containing [pest::iterators::Pair] of this argument must have [Rule::func_decl] as its rule, or this function will panic.
-fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
+fn parse_func_decl(mut pairs: Pairs<Rule>) -> StmtKind {
     let name = pairs.next().unwrap().as_str();
 
     let args_parsed = pairs.next().unwrap();
@@ -202,7 +256,7 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
         body.push(parse_stmt(stmt));
     }
 
-    Stmt::FunctionDecl {
+    StmtKind::FunctionDecl {
         name,
         return_type,
         args,
@@ -212,7 +266,7 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> Stmt {
 }
 
 /// Parses a single top-level declaration, taking a [pest::iterators::Pair] emitted by [parse] as an argument.
-fn parse_decl(pair: Pair<Rule>) -> Stmt {
+fn parse_decl(pair: Pair<Rule>) -> StmtKind {
     match pair.as_rule() {
         Rule::func_decl => parse_func_decl(pair.into_inner()),
         Rule::var_decl => parse_var_decl(pair.into_inner()),
@@ -231,7 +285,9 @@ pub fn parse<'src>(source: &'src str) -> Result<Vec<Stmt<'src>>, Error<Rule>> {
         if pair.as_rule() == Rule::EOI {
             break;
         }
-        result.push(parse_decl(pair));
+        let span = pair.as_span().into();
+        let node = parse_decl(pair);
+        result.push(Stmt { node, span });
     }
 
     Ok(result)
@@ -241,48 +297,122 @@ pub fn parse<'src>(source: &'src str) -> Result<Vec<Stmt<'src>>, Error<Rule>> {
 mod test {
     use super::*;
 
+    fn s<T>(node: T) -> Spanned<T> {
+        Spanned {
+            node,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn strip_expr_spans(expr: Expr<'_>) -> Expr<'_> {
+        let node = match expr.node {
+            ExprKind::BinOp(lhs, op, rhs) => ExprKind::BinOp(
+                Box::new(strip_expr_spans(*lhs)),
+                s(op.node),
+                Box::new(strip_expr_spans(*rhs)),
+            ),
+            ExprKind::UnOp(op, rhs) => ExprKind::UnOp(s(op.node), Box::new(strip_expr_spans(*rhs))),
+            ExprKind::Call(callee, args) => ExprKind::Call(
+                Box::new(strip_expr_spans(*callee)),
+                args.into_iter().map(strip_expr_spans).collect(),
+            ),
+            other => other,
+        };
+        s(node)
+    }
+
+    fn strip_stmt_spans(stmt: Stmt<'_>) -> Stmt<'_> {
+        let node = match stmt.node {
+            StmtKind::Expr(expr) => StmtKind::Expr(strip_expr_spans(expr)),
+            StmtKind::FunctionDecl {
+                name,
+                return_type,
+                args,
+                arg_types,
+                body,
+            } => StmtKind::FunctionDecl {
+                name,
+                return_type,
+                args,
+                arg_types,
+                body: body.into_iter().map(strip_stmt_spans).collect(),
+            },
+            StmtKind::VarDecl {
+                name,
+                type_,
+                initializer,
+            } => StmtKind::VarDecl {
+                name,
+                type_,
+                initializer: strip_expr_spans(initializer),
+            },
+            StmtKind::Return(expr) => StmtKind::Return(expr.map(strip_expr_spans)),
+            StmtKind::If { cond, then, else_ } => StmtKind::If {
+                cond: strip_expr_spans(cond),
+                then: then.into_iter().map(strip_stmt_spans).collect(),
+                else_: else_.into_iter().map(strip_stmt_spans).collect(),
+            },
+            StmtKind::While { cond, body } => StmtKind::While {
+                cond: strip_expr_spans(cond),
+                body: body.into_iter().map(strip_stmt_spans).collect(),
+            },
+            StmtKind::Assignment(name, rhs) => StmtKind::Assignment(name, strip_expr_spans(rhs)),
+            StmtKind::Break => StmtKind::Break,
+            StmtKind::Continue => StmtKind::Continue,
+        };
+        s(node)
+    }
+
     fn parse_src_expr(source: &str) -> Result<Expr<'_>, Error<Rule>> {
         let mut pairs = LanguageParser::parse(Rule::expr, source)?;
 
         Ok(parse_expr(pairs.next().unwrap().into_inner()))
     }
 
+    fn parse_src_expr_unspanned(source: &str) -> Result<Expr<'_>, Error<Rule>> {
+        parse_src_expr(source).map(strip_expr_spans)
+    }
+
+    fn parse_unspanned(source: &str) -> Result<Vec<Stmt<'_>>, Error<Rule>> {
+        Ok(parse(source)?.into_iter().map(strip_stmt_spans).collect())
+    }
+
     #[test]
     fn test_expr_simple() {
-        let parsed = parse_src_expr("2 + 2 * 10").unwrap();
-        let expected = Expr::BinOp(
-            Box::new(Expr::IntLiteral(2)),
-            BinOp::Add,
-            Box::new(Expr::BinOp(
-                Box::new(Expr::IntLiteral(2)),
-                BinOp::Mul,
-                Box::new(Expr::IntLiteral(10)),
-            )),
-        );
+        let parsed = parse_src_expr_unspanned("2 + 2 * 10").unwrap();
+        let expected = s(ExprKind::BinOp(
+            Box::new(s(ExprKind::IntLiteral(2))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Mul),
+                Box::new(s(ExprKind::IntLiteral(10))),
+            ))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_floats() {
-        let parsed = parse_src_expr("2.5 + 2.0 * 10.123").unwrap();
-        let expected = Expr::BinOp(
-            Box::new(Expr::FloatLiteral(2.5)),
-            BinOp::Add,
-            Box::new(Expr::BinOp(
-                Box::new(Expr::FloatLiteral(2.0)),
-                BinOp::Mul,
-                Box::new(Expr::FloatLiteral(10.123)),
-            )),
-        );
+        let parsed = parse_src_expr_unspanned("2.5 + 2.0 * 10.123").unwrap();
+        let expected = s(ExprKind::BinOp(
+            Box::new(s(ExprKind::FloatLiteral(2.5))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::FloatLiteral(2.0))),
+                s(BinOp::Mul),
+                Box::new(s(ExprKind::FloatLiteral(10.123))),
+            ))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_string() {
-        let parsed = parse_src_expr("\"Hello, world!\"").unwrap();
-        let expected = Expr::StringLiteral("Hello, world!");
+        let parsed = parse_src_expr_unspanned("\"Hello, world!\"").unwrap();
+        let expected = s(ExprKind::StringLiteral("Hello, world!"));
 
         assert_eq!(parsed, expected);
     }
@@ -290,214 +420,217 @@ mod test {
     #[test]
     fn test_expr_boolean() {
         // TODO: update this after boolean ops have been added
-        let parsed = parse_src_expr("true").unwrap();
-        let expected = Expr::BoolLiteral(true);
+        let parsed = parse_src_expr_unspanned("true").unwrap();
+        let expected = s(ExprKind::BoolLiteral(true));
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_parens() {
-        let parsed = parse_src_expr("(2 + 2) * 10").unwrap();
-        let expected = Expr::BinOp(
-            Box::new(Expr::BinOp(
-                Box::new(Expr::IntLiteral(2)),
-                BinOp::Add,
-                Box::new(Expr::IntLiteral(2)),
-            )),
-            BinOp::Mul,
-            Box::new(Expr::IntLiteral(10)),
-        );
+        let parsed = parse_src_expr_unspanned("(2 + 2) * 10").unwrap();
+        let expected = s(ExprKind::BinOp(
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            ))),
+            s(BinOp::Mul),
+            Box::new(s(ExprKind::IntLiteral(10))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_names() {
-        let parsed = parse_src_expr("a + b * c").unwrap();
-        let expected = Expr::BinOp(
-            Box::new(Expr::Name("a")),
-            BinOp::Add,
-            Box::new(Expr::BinOp(
-                Box::new(Expr::Name("b")),
-                BinOp::Mul,
-                Box::new(Expr::Name("c")),
-            )),
-        );
+        let parsed = parse_src_expr_unspanned("a + b * c").unwrap();
+        let expected = s(ExprKind::BinOp(
+            Box::new(s(ExprKind::Name("a"))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::Name("b"))),
+                s(BinOp::Mul),
+                Box::new(s(ExprKind::Name("c"))),
+            ))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_negate() {
-        let parsed = parse_src_expr("-(2 + 2)").unwrap();
-        let expected = Expr::UnOp(
-            UnOp::Negate,
-            Box::new(Expr::BinOp(
-                Box::new(Expr::IntLiteral(2)),
-                BinOp::Add,
-                Box::new(Expr::IntLiteral(2)),
-            )),
-        );
+        let parsed = parse_src_expr_unspanned("-(2 + 2)").unwrap();
+        let expected = s(ExprKind::UnOp(
+            s(UnOp::Negate),
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            ))),
+        ));
 
         assert_eq!(parsed, expected);
 
-        let parsed = parse_src_expr("-2 + 2").unwrap();
-        let expected = Expr::BinOp(
-            Box::new(Expr::UnOp(UnOp::Negate, Box::new(Expr::IntLiteral(2)))),
-            BinOp::Add,
-            Box::new(Expr::IntLiteral(2)),
-        );
+        let parsed = parse_src_expr_unspanned("-2 + 2").unwrap();
+        let expected = s(ExprKind::BinOp(
+            Box::new(s(ExprKind::UnOp(
+                s(UnOp::Negate),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            ))),
+            s(BinOp::Add),
+            Box::new(s(ExprKind::IntLiteral(2))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_not() {
-        let parsed = parse_src_expr("not 2 == 2").unwrap();
-        let expected = Expr::UnOp(
-            UnOp::Not,
-            Box::new(Expr::BinOp(
-                Box::new(Expr::IntLiteral(2)),
-                BinOp::Eq,
-                Box::new(Expr::IntLiteral(2)),
-            )),
-        );
+        let parsed = parse_src_expr_unspanned("not 2 == 2").unwrap();
+        let expected = s(ExprKind::UnOp(
+            s(UnOp::Not),
+            Box::new(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::IntLiteral(2))),
+                s(BinOp::Eq),
+                Box::new(s(ExprKind::IntLiteral(2))),
+            ))),
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_expr_call() {
-        let parsed = parse_src_expr("add(2, 2 + 2)").unwrap();
-        let expected = Expr::Call(
-            Box::new(Expr::Name("add")),
+        let parsed = parse_src_expr_unspanned("add(2, 2 + 2)").unwrap();
+        let expected = s(ExprKind::Call(
+            Box::new(s(ExprKind::Name("add"))),
             vec![
-                Expr::IntLiteral(2),
-                Expr::BinOp(
-                    Box::new(Expr::IntLiteral(2)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(2)),
-                ),
+                s(ExprKind::IntLiteral(2)),
+                s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )),
             ],
-        );
+        ));
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_func_decl() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func test(a: int, b: int)
             2 + 2
             4 + 4"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "test",
             args: vec!["a", "b"],
             arg_types: vec!["int", "int"],
             return_type: None,
             body: vec![
-                Stmt::Expr(Expr::BinOp(
-                    Box::new(Expr::IntLiteral(2)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(2)),
-                )),
-                Stmt::Expr(Expr::BinOp(
-                    Box::new(Expr::IntLiteral(4)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(4)),
-                )),
+                s(StmtKind::Expr(s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )))),
+                s(StmtKind::Expr(s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(4))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(4))),
+                )))),
             ],
-        }];
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_var_decl() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func test()
             var four: int = 2 + 2"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "test",
             args: vec![],
             arg_types: vec![],
             return_type: None,
-            body: vec![Stmt::VarDecl {
+            body: vec![s(StmtKind::VarDecl {
                 name: "four",
                 type_: Some("int"),
-                initializer: Expr::BinOp(
-                    Box::new(Expr::IntLiteral(2)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(2)),
-                ),
-            }],
-        }];
+                initializer: s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )),
+            })],
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_empty_return() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func test()
             return"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "test",
             args: vec![],
             arg_types: vec![],
             return_type: None,
-            body: vec![Stmt::Return(None)],
-        }];
+            body: vec![s(StmtKind::Return(None))],
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_var_assign() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func test()
             var four: int = 2 + 2
             four = 2 * 2"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "test",
             args: vec![],
             arg_types: vec![],
             return_type: None,
             body: vec![
-                Stmt::VarDecl {
+                s(StmtKind::VarDecl {
                     name: "four",
                     type_: Some("int"),
-                    initializer: Expr::BinOp(
-                        Box::new(Expr::IntLiteral(2)),
-                        BinOp::Add,
-                        Box::new(Expr::IntLiteral(2)),
-                    ),
-                },
-                Stmt::Assignment(
+                    initializer: s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::IntLiteral(2))),
+                        s(BinOp::Add),
+                        Box::new(s(ExprKind::IntLiteral(2))),
+                    )),
+                }),
+                s(StmtKind::Assignment(
                     "four",
-                    Expr::BinOp(
-                        Box::new(Expr::IntLiteral(2)),
-                        BinOp::Mul,
-                        Box::new(Expr::IntLiteral(2)),
-                    ),
-                ),
+                    s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::IntLiteral(2))),
+                        s(BinOp::Mul),
+                        Box::new(s(ExprKind::IntLiteral(2))),
+                    )),
+                )),
             ],
-        }];
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_multiple_func_decl() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func test(a: int, b: int)
             2 + 2
 
@@ -506,28 +639,28 @@ func test2(a: int, b: int, c: int) -> int
         )
         .unwrap();
         let expected = vec![
-            Stmt::FunctionDecl {
+            s(StmtKind::FunctionDecl {
                 name: "test",
                 return_type: None,
                 args: vec!["a", "b"],
                 arg_types: vec!["int", "int"],
-                body: vec![Stmt::Expr(Expr::BinOp(
-                    Box::new(Expr::IntLiteral(2)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(2)),
-                ))],
-            },
-            Stmt::FunctionDecl {
+                body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                ))))],
+            }),
+            s(StmtKind::FunctionDecl {
                 name: "test2",
                 return_type: Some("int"),
                 args: vec!["a", "b", "c"],
                 arg_types: vec!["int", "int", "int"],
-                body: vec![Stmt::Expr(Expr::BinOp(
-                    Box::new(Expr::IntLiteral(4)),
-                    BinOp::Add,
-                    Box::new(Expr::IntLiteral(4)),
-                ))],
-            },
+                body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(4))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(4))),
+                ))))],
+            }),
         ];
 
         assert_eq!(parsed, expected);
@@ -535,29 +668,29 @@ func test2(a: int, b: int, c: int) -> int
 
     #[test]
     fn test_return_stmt() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func add(a: int, b: int) -> int
             return a + b"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "add",
             return_type: Some("int"),
             args: vec!["a", "b"],
             arg_types: vec!["int", "int"],
-            body: vec![Stmt::Return(Some(Expr::BinOp(
-                Box::new(Expr::Name("a")),
-                BinOp::Add,
-                Box::new(Expr::Name("b")),
-            )))],
-        }];
+            body: vec![s(StmtKind::Return(Some(s(ExprKind::BinOp(
+                Box::new(s(ExprKind::Name("a"))),
+                s(BinOp::Add),
+                Box::new(s(ExprKind::Name("b"))),
+            )))))],
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_if_stmt() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func max(a: int, b: int) -> int
             if a > b
                 return a
@@ -565,69 +698,69 @@ func test2(a: int, b: int, c: int) -> int
                 return b"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "max",
             return_type: Some("int"),
             args: vec!["a", "b"],
             arg_types: vec!["int", "int"],
-            body: vec![Stmt::If {
-                cond: Expr::BinOp(
-                    Box::new(Expr::Name("a")),
-                    BinOp::Gt,
-                    Box::new(Expr::Name("b")),
-                ),
-                then: vec![Stmt::Return(Some(Expr::Name("a")))],
-                else_: vec![Stmt::Return(Some(Expr::Name("b")))],
-            }],
-        }];
+            body: vec![s(StmtKind::If {
+                cond: s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::Name("a"))),
+                    s(BinOp::Gt),
+                    Box::new(s(ExprKind::Name("b"))),
+                )),
+                then: vec![s(StmtKind::Return(Some(s(ExprKind::Name("a")))))],
+                else_: vec![s(StmtKind::Return(Some(s(ExprKind::Name("b")))))],
+            })],
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_while_loop() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"func loop()
             var count = 0
             while count < 10
                 count = count + 1"#,
         )
         .unwrap();
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "loop",
             return_type: None,
             args: vec![],
             arg_types: vec![],
             body: vec![
-                Stmt::VarDecl {
+                s(StmtKind::VarDecl {
                     name: "count",
                     type_: None,
-                    initializer: Expr::IntLiteral(0),
-                },
-                Stmt::While {
-                    cond: Expr::BinOp(
-                        Box::new(Expr::Name("count")),
-                        BinOp::Lt,
-                        Box::new(Expr::IntLiteral(10)),
-                    ),
-                    body: vec![Stmt::Assignment(
+                    initializer: s(ExprKind::IntLiteral(0)),
+                }),
+                s(StmtKind::While {
+                    cond: s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::Name("count"))),
+                        s(BinOp::Lt),
+                        Box::new(s(ExprKind::IntLiteral(10))),
+                    )),
+                    body: vec![s(StmtKind::Assignment(
                         "count",
-                        Expr::BinOp(
-                            Box::new(Expr::Name("count")),
-                            BinOp::Add,
-                            Box::new(Expr::IntLiteral(1)),
-                        ),
-                    )],
-                },
+                        s(ExprKind::BinOp(
+                            Box::new(s(ExprKind::Name("count"))),
+                            s(BinOp::Add),
+                            Box::new(s(ExprKind::IntLiteral(1))),
+                        )),
+                    ))],
+                }),
             ],
-        }];
+        })];
 
         assert_eq!(parsed, expected);
     }
 
     #[test]
     fn test_comments() {
-        let parsed = parse(
+        let parsed = parse_unspanned(
             r#"# top-level comment
 func test(a: int) -> int # func header comment
     # comment at start of block
@@ -643,37 +776,77 @@ func test(a: int) -> int # func header comment
         )
         .unwrap();
 
-        let expected = vec![Stmt::FunctionDecl {
+        let expected = vec![s(StmtKind::FunctionDecl {
             name: "test",
             return_type: Some("int"),
             args: vec!["a"],
             arg_types: vec!["int"],
             body: vec![
-                Stmt::VarDecl {
+                s(StmtKind::VarDecl {
                     name: "s",
                     type_: None,
-                    initializer: Expr::StringLiteral("not # a comment"),
-                },
-                Stmt::While {
-                    cond: Expr::BinOp(
-                        Box::new(Expr::Name("a")),
-                        BinOp::Gt,
-                        Box::new(Expr::IntLiteral(0)),
-                    ),
-                    body: vec![Stmt::If {
-                        cond: Expr::BinOp(
-                            Box::new(Expr::Name("a")),
-                            BinOp::Eq,
-                            Box::new(Expr::IntLiteral(1)),
-                        ),
-                        then: vec![Stmt::Break],
-                        else_: vec![Stmt::Continue],
-                    }],
-                },
-                Stmt::Return(Some(Expr::Name("a"))),
+                    initializer: s(ExprKind::StringLiteral("not # a comment")),
+                }),
+                s(StmtKind::While {
+                    cond: s(ExprKind::BinOp(
+                        Box::new(s(ExprKind::Name("a"))),
+                        s(BinOp::Gt),
+                        Box::new(s(ExprKind::IntLiteral(0))),
+                    )),
+                    body: vec![s(StmtKind::If {
+                        cond: s(ExprKind::BinOp(
+                            Box::new(s(ExprKind::Name("a"))),
+                            s(BinOp::Eq),
+                            Box::new(s(ExprKind::IntLiteral(1))),
+                        )),
+                        then: vec![s(StmtKind::Break)],
+                        else_: vec![s(StmtKind::Continue)],
+                    })],
+                }),
+                s(StmtKind::Return(Some(s(ExprKind::Name("a"))))),
             ],
-        }];
+        })];
 
         assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn test_expr_spans() {
+        let src = "add(-2, 3 * 10)";
+        let expr = parse_src_expr(src).unwrap();
+        assert_eq!(&src[expr.span.start..expr.span.end], "add(-2, 3 * 10)");
+
+        let ExprKind::Call(callee, args) = expr.node else {
+            panic!("expected call");
+        };
+        assert_eq!(&src[callee.span.start..callee.span.end], "add");
+        assert_eq!(&src[args[0].span.start..args[0].span.end], "-2");
+        assert_eq!(&src[args[1].span.start..args[1].span.end], "3 * 10");
+
+        let ExprKind::UnOp(op, rhs) = &args[0].node else {
+            panic!("expected unary op");
+        };
+        assert_eq!(&src[op.span.start..op.span.end], "-");
+        assert_eq!(&src[rhs.span.start..rhs.span.end], "2");
+
+        let ExprKind::BinOp(lhs, op, rhs) = &args[1].node else {
+            panic!("expected binary op");
+        };
+        assert_eq!(&src[lhs.span.start..lhs.span.end], "3");
+        assert_eq!(&src[op.span.start..op.span.end], "*");
+        assert_eq!(&src[rhs.span.start..rhs.span.end], "10");
+    }
+
+    #[test]
+    fn test_stmt_spans() {
+        let src = "func f()\n    var x = 1 + 2\n    return x";
+        let stmts = parse(src).unwrap();
+        assert_eq!(&src[stmts[0].span.start..stmts[0].span.end], src);
+
+        let StmtKind::FunctionDecl { body, .. } = &stmts[0].node else {
+            panic!("expected function decl");
+        };
+        assert_eq!(&src[body[0].span.start..body[0].span.end], "var x = 1 + 2");
+        assert_eq!(&src[body[1].span.start..body[1].span.end], "return x");
     }
 }

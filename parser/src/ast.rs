@@ -1,6 +1,10 @@
+use crate::spans::Spanned;
+
+pub type Expr<'src> = Spanned<ExprKind<'src>>;
+
 /// An AST node representing a single parsed expression.
 #[derive(PartialEq, Debug, Clone)]
-pub enum Expr<'src> {
+pub enum ExprKind<'src> {
     /// An integer literal.
     IntLiteral(i64),
     /// A float literal.
@@ -11,9 +15,9 @@ pub enum Expr<'src> {
     StringLiteral(&'src str),
     /// An arbitrary binary expression.
     /// Can contain any binary operator, validity will be checked by the type checker.
-    BinOp(Box<Expr<'src>>, BinOp, Box<Expr<'src>>),
+    BinOp(Box<Expr<'src>>, Spanned<BinOp>, Box<Expr<'src>>),
     /// An arbitrary unary expression.
-    UnOp(UnOp, Box<Expr<'src>>),
+    UnOp(Spanned<UnOp>, Box<Expr<'src>>),
     /// A variable usage.
     Name(&'src str),
     /// A function call.
@@ -56,10 +60,12 @@ pub enum BinOp {
     Or,
 }
 
+pub type Stmt<'src> = Spanned<StmtKind<'src>>;
+
 /// An AST node representing a single parsed statement or declaration.
 /// TODO: potentially separate statements and declarations?
 #[derive(PartialEq, Debug, Clone)]
-pub enum Stmt<'src> {
+pub enum StmtKind<'src> {
     /// A statement containing a single expression
     Expr(Expr<'src>),
     /// A function declaration
