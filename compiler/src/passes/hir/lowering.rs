@@ -2,7 +2,11 @@ use std::collections::HashMap;
 
 use parser::ast::{Stmt, StmtKind};
 
-use crate::{CompileError, passes::hir::types::*, scoping::ScopedMap};
+use crate::{
+    CompileError,
+    passes::hir::{mangle, types::*},
+    scoping::ScopedMap,
+};
 
 mod expr;
 mod stmt;
@@ -34,15 +38,6 @@ impl HIRLowerer {
             function_sigs: vec![],
             active_return: Type::Void,
         }
-    }
-
-    fn mangle(&self, mod_name: &str, name: &str, sig: FuncSig) -> String {
-        return format!(
-            "$${}{mod_name}{}{name}{}",
-            mod_name.len(),
-            name.len(),
-            sig.mangled(),
-        );
     }
 
     /// Gets the next global ID and declares it in the globals map.
@@ -194,7 +189,7 @@ impl HIRLowerer {
                         name: if name == "main" {
                             "__entry".to_string()
                         } else {
-                            self.mangle(mod_name, &name, sig)
+                            mangle(mod_name, &name, &sig)
                         },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.node.into()),
