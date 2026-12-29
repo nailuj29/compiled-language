@@ -183,7 +183,10 @@ fn parse_var_decl(mut pairs: Pairs<Rule>) -> StmtKind {
 
     let (type_, initializer) = if type_or_init.as_rule() == Rule::r#type {
         (
-            Some(type_or_init.as_str().to_string()),
+            Some(Spanned {
+                node: type_or_init.as_str().to_string(),
+                span: type_or_init.as_span().into(),
+            }),
             parse_expr(pairs.next().unwrap().into_inner()),
         )
     } else {
@@ -260,7 +263,10 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> StmtKind {
     let mut arg_types = vec![];
     for (arg, arg_type) in args_parsed.into_inner().tuples() {
         args.push(arg.as_str().to_string());
-        arg_types.push(arg_type.as_str().to_string());
+        arg_types.push(Spanned {
+            node: arg_type.as_str().to_string(),
+            span: arg_type.as_span().into(),
+        });
     }
 
     let parsed_ret_type = pairs.next().unwrap();
@@ -268,7 +274,10 @@ fn parse_func_decl(mut pairs: Pairs<Rule>) -> StmtKind {
     let (body_parsed, return_type) = if parsed_ret_type.as_rule() == Rule::r#type {
         (
             pairs.next().unwrap(),
-            Some(parsed_ret_type.as_str().to_string()),
+            Some(Spanned {
+                node: parsed_ret_type.as_str().to_string(),
+                span: parsed_ret_type.as_span().into(),
+            }),
         )
     } else {
         (parsed_ret_type, None)

@@ -61,7 +61,7 @@ fn while_must_have_boolean() {
 fn var_must_have_correct_type() {
     let stmt = s(StmtKind::VarDecl {
         name: "test".to_string(),
-        type_: Some("bool".to_string()),
+        type_: Some(s("bool".to_string())),
         initializer: s(ExprKind::IntLiteral(0)),
     });
     let mut lowerer = HIRLowerer::new();

@@ -90,8 +90,8 @@ impl HIRLowerer {
                     arg_types,
                     ..
                 } => {
-                    let param_types = arg_types.iter().map(|ty| ty.into()).collect();
-                    let return_type = return_type.map(|ty| ty.into());
+                    let param_types = arg_types.iter().map(|ty| ty.node.clone().into()).collect();
+                    let return_type = return_type.map(|ty| ty.node.into());
                     let sig = FuncSig {
                         param_types,
                         return_type,
@@ -120,7 +120,7 @@ impl HIRLowerer {
                     let id = self.globals.get(&name).copied().unwrap();
                     self.global_types.push(
                         type_
-                            .map(|ty| ty.into())
+                            .map(|ty| ty.node.into())
                             .unwrap_or(initializer.clone().type_),
                     );
 
@@ -171,15 +171,15 @@ impl HIRLowerer {
                 } => {
                     self.active_return = return_type
                         .clone()
-                        .map(|ty| ty.into())
+                        .map(|ty| ty.node.into())
                         .unwrap_or(Type::Void);
                     for (arg, type_) in args.clone().iter().zip(arg_types.clone()) {
-                        self.next_local_id(arg.clone(), type_.into());
+                        self.next_local_id(arg.clone(), type_.node.into());
                     }
                     let body = self.lower_block(body)?;
                     let sig = FuncSig {
-                        param_types: arg_types.iter().map(|ty| ty.into()).collect(),
-                        return_type: return_type.clone().map(|ty| ty.into()),
+                        param_types: arg_types.iter().map(|ty| ty.node.clone().into()).collect(),
+                        return_type: return_type.clone().map(|ty| ty.node.into()),
                     };
                     functions.push(Function {
                         id: self
@@ -197,7 +197,7 @@ impl HIRLowerer {
                             self.mangle(mod_name, &name, sig)
                         },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
-                        return_type: return_type.map_or(Type::Void, |ty| ty.into()),
+                        return_type: return_type.map_or(Type::Void, |ty| ty.node.into()),
                         locals: std::mem::take(&mut self.locals),
                         body,
                     });

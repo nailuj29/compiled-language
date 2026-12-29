@@ -73,14 +73,14 @@ pub enum StmtKind {
     /// A function declaration
     FunctionDecl {
         name: String,
-        return_type: Option<String>,
+        return_type: Option<Spanned<String>>,
         args: Vec<String>,
-        arg_types: Vec<String>,
+        arg_types: Vec<Spanned<String>>,
         body: Vec<Stmt>,
     },
     VarDecl {
         name: String,
-        type_: Option<String>,
+        type_: Option<Spanned<String>>,
         initializer: Expr,
     },
     /// A statement to return an optional expression from a function

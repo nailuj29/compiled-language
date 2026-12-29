@@ -80,7 +80,7 @@ impl HIRLowerer {
                 initializer,
             } => {
                 let init = self.lower_expr(initializer.clone())?;
-                if !type_.map_or(true, |ty| init.type_ == ty.into()) {
+                if !type_.map_or(true, |ty| init.type_ == ty.node.into()) {
                     return Err(CompileError {
                         location: initializer.span,
                         message: "Incorrect type for variable initializer".to_string(),
