@@ -427,7 +427,7 @@ impl HIRLowerer {
         loc: Span,
     ) -> Result<(HirExpr, HirExpr), CompileError> {
         if !(lhs.type_ == Type::Int || lhs.type_ == Type::Float)
-            && !(rhs.type_ == Type::Int || rhs.type_ == Type::Float)
+            || !(rhs.type_ == Type::Int || rhs.type_ == Type::Float)
         {
             return Err(CompileError {
                 location: loc,
