@@ -79,5 +79,32 @@ pub static BIFS: LazyLock<HashMap<String, Vec<BIFDescriptor>>> = LazyLock::new(|
         ],
     );
 
+    map.insert(
+        "toString".to_string(),
+        vec![
+            BIFDescriptor {
+                link_name: "$$3bif8toString1is".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::Int],
+                    return_type: Some(Type::String),
+                },
+            },
+            BIFDescriptor {
+                link_name: "$$3bif8toString1fs".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::Float],
+                    return_type: Some(Type::String),
+                },
+            },
+            BIFDescriptor {
+                link_name: "$$3bif8toString1bs".to_string(),
+                sig: FuncSig {
+                    param_types: vec![Type::Bool],
+                    return_type: Some(Type::String),
+                },
+            },
+        ],
+    );
+
     map
 });
