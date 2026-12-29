@@ -150,6 +150,7 @@ impl<'a> FunctionTranslator<'a> {
                     BinOp::IntSub => self.builder.ins().isub(lhs_value, rhs_value),
                     BinOp::IntMul => self.builder.ins().imul(lhs_value, rhs_value),
                     BinOp::IntSDiv => self.builder.ins().sdiv(lhs_value, rhs_value),
+                    BinOp::IntMod => self.builder.ins().srem(lhs_value, rhs_value),
                     BinOp::FloatAdd => self.builder.ins().fadd(lhs_value, rhs_value),
                     BinOp::FloatSub => self.builder.ins().fsub(lhs_value, rhs_value),
                     BinOp::FloatMul => self.builder.ins().fmul(lhs_value, rhs_value),

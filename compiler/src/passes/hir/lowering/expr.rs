@@ -269,6 +269,16 @@ impl HIRLowerer {
                     });
                 }
             }
+            ast::BinOp::Mod => {
+                if lhs.type_ == Type::Int {
+                    BinOp::IntMod
+                } else {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Modulo only works on integers".to_string(),
+                    });
+                }
+            }
             ast::BinOp::Eq => {
                 if lhs.type_ == Type::String {
                     let mut sig = Signature::new(CallConv::SystemV); // Only System-V for now. Maybe build signature in cranelift end?

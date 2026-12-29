@@ -228,6 +228,7 @@ pub enum BinOp {
     IntSub,
     IntMul,
     IntSDiv,
+    IntMod,
     IntCompare(CompKind),
     FloatAdd,
     FloatSub,

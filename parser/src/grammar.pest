@@ -44,13 +44,14 @@ arglist = _{ (expr ~ ("," ~ expr)*)? }
 // Operators
 
 unary_op = _{ unary_minus | not }
-op = _{ plus | minus | star | slash | ge | le | gt | lt | eq | ne | and | or }
+op = _{ plus | minus | star | slash | mod | ge | le | gt | lt | eq | ne | and | or }
 
 plus = { "+" }
 minus = { "-" }
 unary_minus = { "-" }
 star = { "*" }
 slash = { "/" }
+mod = { "%" }
 gt = { ">" }
 lt = { "<" }
 ge = @{ ">=" }

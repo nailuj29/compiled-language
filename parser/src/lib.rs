@@ -32,7 +32,7 @@ static PRATT_PARSER: LazyLock<PrattParser<Rule>> = LazyLock::new(|| {
             | Op::infix(eq, Left)
             | Op::infix(ne, Left))
         .op(Op::infix(plus, Left) | Op::infix(minus, Left))
-        .op(Op::infix(star, Left) | Op::infix(slash, Left))
+        .op(Op::infix(star, Left) | Op::infix(slash, Left) | Op::infix(r#mod, Left))
         .op(Op::prefix(unary_minus))
         .op(Op::postfix(call))
 });
@@ -81,6 +81,7 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 Rule::minus => BinOp::Sub,
                 Rule::star => BinOp::Mul,
                 Rule::slash => BinOp::Div,
+                Rule::r#mod => BinOp::Mod,
                 Rule::lt => BinOp::Lt,
                 Rule::le => BinOp::Le,
                 Rule::gt => BinOp::Gt,

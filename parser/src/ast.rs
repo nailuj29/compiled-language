@@ -42,6 +42,8 @@ pub enum BinOp {
     Mul,
     /// Division
     Div,
+    /// Modulo
+    Mod,
     /// Less than or equal
     Le,
     /// Less than
