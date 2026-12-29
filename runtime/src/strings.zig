@@ -1,5 +1,6 @@
 const gc = @import("./gc.zig");
 const allocator = &@import("./initrt.zig").allocator;
+const mangle = @import("./mangle.zig");
 const std = @import("std");
 
 /// A fat pointer to an array of bytes. Not 0-terminated
@@ -74,9 +75,9 @@ pub fn boolToString(b: bool) callconv(.c) *const String {
 }
 
 comptime {
-    @export(&stringConcat, .{ .name = "$$3bif12stringConcat2sss" });
-    @export(&stringEqual, .{ .name = "$$3bif8stringEq2ssb" });
-    @export(&intToString, .{ .name = "$$3bif8toString1is" });
-    @export(&floatToString, .{ .name = "$$3bif8toString1fs" });
-    @export(&boolToString, .{ .name = "$$3bif8toString1bs" });
+    mangle.exportBif("stringConcat", &stringConcat);
+    mangle.exportBif("stringEq", &stringEqual);
+    mangle.exportBif("toString", &intToString);
+    mangle.exportBif("toString", &floatToString);
+    mangle.exportBif("toString", &boolToString);
 }

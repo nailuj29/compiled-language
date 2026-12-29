@@ -1,6 +1,7 @@
 const std = @import("std");
 const linux = std.os.linux;
 
+const mangle = @import("./mangle.zig");
 const String = @import("./strings.zig").String;
 
 /// Writes a slice of bytes to the linux file descriptor
@@ -69,12 +70,12 @@ pub fn printlnFloat(num: f64) callconv(.c) void {
 }
 
 comptime {
-    @export(&println, .{ .name = "$$3bif7println1sv" });
-    @export(&printlnInt, .{ .name = "$$3bif7println1iv" });
-    @export(&printlnFloat, .{ .name = "$$3bif7println1fv" });
-    @export(&printlnBool, .{ .name = "$$3bif7println1bv" });
-    @export(&print, .{ .name = "$$3bif5print1sv" });
-    @export(&printInt, .{ .name = "$$3bif5print1iv" });
-    @export(&printFloat, .{ .name = "$$3bif5print1fv" });
-    @export(&printBool, .{ .name = "$$3bif5print1bv" });
+    mangle.exportBif("println", &println);
+    mangle.exportBif("println", &printlnInt);
+    mangle.exportBif("println", &printlnFloat);
+    mangle.exportBif("println", &printlnBool);
+    mangle.exportBif("print", &print);
+    mangle.exportBif("print", &printInt);
+    mangle.exportBif("print", &printFloat);
+    mangle.exportBif("print", &printBool);
 }
