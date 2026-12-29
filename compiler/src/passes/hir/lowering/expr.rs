@@ -286,6 +286,11 @@ impl HIRLowerer {
                 }
                 (if lhs.type_ == Type::Float {
                     BinOp::FloatCompare
+                } else if lhs.type_ == Type::Void {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Invalid types for equality".to_string(),
+                    });
                 } else {
                     BinOp::IntCompare
                 })(CompKind::Eq)
@@ -308,6 +313,11 @@ impl HIRLowerer {
                 }
                 (if lhs.type_ == Type::Float {
                     BinOp::FloatCompare
+                } else if lhs.type_ == Type::Void {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Invalid types for equality".to_string(),
+                    });
                 } else {
                     BinOp::IntCompare
                 })(CompKind::Ne)
