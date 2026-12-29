@@ -28,7 +28,15 @@ impl HIRLowerer {
         let res = match stmt.node {
             StmtKind::Assignment(name, rhs) => {
                 let expr = self.lower_expr(rhs.clone())?;
-                let lhs = self.find_name(&name).unwrap();
+                let lhs = match self.find_name(&name) {
+                    Some(lhs) => lhs,
+                    None => {
+                        return Err(CompileError {
+                            location: stmt.span,
+                            message: "Undefined name".to_string(),
+                        });
+                    }
+                };
                 match lhs {
                     AssignLhs::Global(GlobalId(gid)) => {
                         let global_type = self.global_types[gid].clone();

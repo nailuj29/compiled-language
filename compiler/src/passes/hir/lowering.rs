@@ -97,7 +97,8 @@ impl HIRLowerer {
                 }
                 StmtKind::VarDecl { name, type_, .. } => {
                     self.next_global_id(name);
-                    self.global_types.push(type_.map(|ty| ty.into()).unwrap());
+                    self.global_types
+                        .push(type_.map(|ty| ty.into()).unwrap_or(Type::Void)); // Void indicates the global has not yet recieved a type
                 }
                 _ => unreachable!("Parser won't emit these at the top level"),
             }
@@ -165,9 +166,21 @@ impl HIRLowerer {
                     name, initializer, ..
                 } => {
                     let initializer = self.lower_expr(initializer)?;
+                    let id = self.globals.get(&name).copied().unwrap();
+                    if self.global_types[id.0] == Type::Void {
+                        self.global_types[id.0] = initializer.clone().type_;
+                    }
+
+                    if self.global_types[id.0] != initializer.clone().type_ {
+                        return Err(CompileError {
+                            location: decl.span,
+                            message: "Type mismatch for global".to_string(),
+                        });
+                    }
+
                     let global = Global {
                         sym_name: name.to_string(),
-                        id: self.globals.get(&name).copied().unwrap(),
+                        id,
                         type_: initializer.clone().type_,
                         initializer,
                     };
