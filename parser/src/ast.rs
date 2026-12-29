@@ -94,7 +94,7 @@ pub enum StmtKind {
     /// A while loop
     While { cond: Expr, body: Vec<Stmt> },
     /// A variable assignment
-    Assignment(String, Expr),
+    Assignment(String, Option<Spanned<BinOp>>, Expr),
     /// Exits out of a loop
     Break,
     /// Jumps to the next iteration of a loop

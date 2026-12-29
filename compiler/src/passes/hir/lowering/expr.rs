@@ -195,7 +195,7 @@ impl HIRLowerer {
         })
     }
 
-    fn lower_binop(
+    pub(super) fn lower_binop(
         &mut self,
         span: Span,
         lhs: Box<Expr>,

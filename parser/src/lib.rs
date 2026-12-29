@@ -208,9 +208,27 @@ fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
 
 fn parse_assign_stmt(mut pairs: Pairs<Rule>) -> StmtKind {
     let name = pairs.next().unwrap().as_str().to_string();
+    let assign_type = pairs.next().unwrap();
+
+    let op = match assign_type.as_rule() {
+        Rule::equals => None,
+        Rule::plus_equals => Some(BinOp::Add),
+        Rule::minus_equals => Some(BinOp::Sub),
+        Rule::star_equals => Some(BinOp::Mul),
+        Rule::slash_equals => Some(BinOp::Div),
+        rule => unreachable!("Expected assign_op, got {:?}", rule),
+    };
+
     let rhs = parse_expr(pairs.next().unwrap().into_inner());
 
-    StmtKind::Assignment(name, rhs)
+    StmtKind::Assignment(
+        name,
+        op.map(|op| Spanned {
+            node: op,
+            span: assign_type.as_span().into(),
+        }),
+        rhs,
+    )
 }
 
 /// Parses a single statement, taking a [pest::iterators::Pair] contained in a block as an argument.

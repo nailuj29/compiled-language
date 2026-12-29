@@ -8,8 +8,8 @@ use crate::{
     passes::hir::{
         lowering::HIRLowerer,
         types::{
-            BinOp, CompKind, FuncId, GlobalId, HirBlock, HirExpr, HirExprKind, HirStmt, LocalId,
-            Program, Type, UnOp,
+            AssignLhs, BinOp, CompKind, FuncId, GlobalId, HirBlock, HirExpr, HirExprKind, HirStmt,
+            LocalId, Program, Type, UnOp,
         },
     },
 };
@@ -171,6 +171,7 @@ fn return_type_checking() {
 fn assignment_checks_existence_and_type() {
     let undef = s(StmtKind::Assignment(
         "missing".to_string(),
+        None,
         s(ExprKind::IntLiteral(1)),
     ));
     let mut lowerer = HIRLowerer::new();
@@ -625,4 +626,302 @@ fn bif_call_resolution_and_wrong_arity() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn compound_assignment_int_and_float() {
+    let prog = lower_src(
+        r#"func main()
+    var x = 10
+    x += 1
+    x -= 2
+    x *= 3
+    x /= 4
+    var y = 1.5
+    y += 0.5
+    y -= 0.25
+    y *= 2.0
+    y /= 4.0"#,
+    )
+    .unwrap();
+
+    let stmts = &prog.functions[0].body.stmts;
+    assert_eq!(
+        stmts[1],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntAdd,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Local(LocalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(1),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[2],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntSub,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Local(LocalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(2),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[3],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntMul,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Local(LocalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(3),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[4],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntSDiv,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Local(LocalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(4),
+                    }),
+                ),
+            }
+        )
+    );
+
+    assert_eq!(
+        stmts[6],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(1)),
+            HirExpr {
+                type_: Type::Float,
+                kind: HirExprKind::Binary(
+                    BinOp::FloatAdd,
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::Local(LocalId(1)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::FloatLiteral(0.5),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[7],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(1)),
+            HirExpr {
+                type_: Type::Float,
+                kind: HirExprKind::Binary(
+                    BinOp::FloatSub,
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::Local(LocalId(1)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::FloatLiteral(0.25),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[8],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(1)),
+            HirExpr {
+                type_: Type::Float,
+                kind: HirExprKind::Binary(
+                    BinOp::FloatMul,
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::Local(LocalId(1)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::FloatLiteral(2.0),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[9],
+        HirStmt::Assign(
+            AssignLhs::Local(LocalId(1)),
+            HirExpr {
+                type_: Type::Float,
+                kind: HirExprKind::Binary(
+                    BinOp::FloatDiv,
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::Local(LocalId(1)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Float,
+                        kind: HirExprKind::FloatLiteral(4.0),
+                    }),
+                ),
+            }
+        )
+    );
+}
+
+#[test]
+fn compound_assignment_string_concat() {
+    let prog = lower_src(
+        r#"func main()
+    var s = "hello"
+    s += " world""#,
+    )
+    .unwrap();
+
+    let HirStmt::Assign(AssignLhs::Local(LocalId(0)), expr) = &prog.functions[0].body.stmts[1]
+    else {
+        panic!("expected local assignment");
+    };
+    assert_eq!(expr.type_, Type::String);
+    let HirExprKind::BIFCall(name, _, args) = &expr.kind else {
+        panic!("expected string concat BIF call");
+    };
+    assert_eq!(name, "$$3bif12stringConcat2sss");
+    assert_eq!(
+        args,
+        &vec![
+            HirExpr {
+                type_: Type::String,
+                kind: HirExprKind::Local(LocalId(0)),
+            },
+            HirExpr {
+                type_: Type::String,
+                kind: HirExprKind::StringLiteral(" world".to_string()),
+            },
+        ]
+    );
+}
+
+#[test]
+fn compound_assignment_global() {
+    let prog = lower_src(
+        r#"var g = 10
+func main()
+    g += 5
+    g *= 2"#,
+    )
+    .unwrap();
+
+    let stmts = &prog.functions[0].body.stmts;
+    assert_eq!(
+        stmts[0],
+        HirStmt::Assign(
+            AssignLhs::Global(GlobalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntAdd,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Global(GlobalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(5),
+                    }),
+                ),
+            }
+        )
+    );
+    assert_eq!(
+        stmts[1],
+        HirStmt::Assign(
+            AssignLhs::Global(GlobalId(0)),
+            HirExpr {
+                type_: Type::Int,
+                kind: HirExprKind::Binary(
+                    BinOp::IntMul,
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::Global(GlobalId(0)),
+                    }),
+                    Box::new(HirExpr {
+                        type_: Type::Int,
+                        kind: HirExprKind::IntLiteral(2),
+                    }),
+                ),
+            }
+        )
+    );
+}
+
+#[test]
+fn compound_assignment_errors() {
+    let undef = s(StmtKind::Assignment(
+        "missing".to_string(),
+        Some(s(ast::BinOp::Add)),
+        s(ExprKind::IntLiteral(1)),
+    ));
+    let mut lowerer = HIRLowerer::new();
+    assert!(lowerer.lower_stmt(undef).is_err());
+
+    let cases = [
+        // Type mismatches
+        "func main()\n    var x = 1\n    x += true",
+        "func main()\n    var x = 1\n    x -= \"a\"",
+        "var g: int = 1\nfunc main()\n    g *= \"nope\"",
+        // Invalid operators for strings
+        "func main()\n    var s = \"a\"\n    s -= \"b\"",
+        "func main()\n    var s = \"a\"\n    s *= \"b\"",
+        "func main()\n    var s = \"a\"\n    s /= \"b\"",
+        // Invalid operators for booleans
+        "func main()\n    var b = true\n    b += false",
+        "func main()\n    var b = true\n    b -= false",
+        "func main()\n    var b = true\n    b *= false",
+        "func main()\n    var b = true\n    b /= false",
+    ];
+
+    for src in cases {
+        assert!(lower_src(src).is_err(), "expected error for:\n{src}");
+    }
 }

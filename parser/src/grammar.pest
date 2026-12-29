@@ -22,8 +22,16 @@ block = ${
 
 stmt = _{ assign_stmt | return_stmt | if_stmt | var_decl | expr_stmt | while_loop | break_stmt | continue_stmt }
 
-assign_stmt = !{ assign_lhs ~ "=" ~ expr }
+assign_stmt = !{ assign_lhs ~ assign_op ~ expr }
 assign_lhs = _{ name }
+assign_op = _{ equals | plus_equals | minus_equals | star_equals | slash_equals }
+
+equals = { "=" }
+plus_equals = { "+=" }
+minus_equals = { "-=" }
+star_equals = { "*=" }
+slash_equals = { "/=" }
+
 return_stmt = !{ return ~ expr? }
 if_stmt = !{ if ~ expr ~ block ~ else_clause? }
 else_clause = ${ (WHITESPACE* ~ COMMENT? ~ NEWLINE)+ ~ PEEK[..] ~ !(" " | "\t") ~ else ~ block }

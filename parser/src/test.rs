@@ -59,7 +59,9 @@ fn strip_stmt_spans(stmt: Stmt) -> Stmt {
             cond: strip_expr_spans(cond),
             body: body.into_iter().map(strip_stmt_spans).collect(),
         },
-        StmtKind::Assignment(name, rhs) => StmtKind::Assignment(name, strip_expr_spans(rhs)),
+        StmtKind::Assignment(name, op, rhs) => {
+            StmtKind::Assignment(name, op.map(|op| s(op.node)), strip_expr_spans(rhs))
+        }
         StmtKind::Break => StmtKind::Break,
         StmtKind::Continue => StmtKind::Continue,
     };
@@ -319,6 +321,7 @@ fn test_var_assign() {
             }),
             s(StmtKind::Assignment(
                 "four".to_string(),
+                None,
                 s(ExprKind::BinOp(
                     Box::new(s(ExprKind::IntLiteral(2))),
                     s(BinOp::Mul),
@@ -452,6 +455,7 @@ fn test_while_loop() {
                 )),
                 body: vec![s(StmtKind::Assignment(
                     "count".to_string(),
+                    None,
                     s(ExprKind::BinOp(
                         Box::new(s(ExprKind::Name("count".to_string()))),
                         s(BinOp::Add),
@@ -557,4 +561,85 @@ fn test_stmt_spans() {
     };
     assert_eq!(&src[body[0].span.start..body[0].span.end], "var x = 1 + 2");
     assert_eq!(&src[body[1].span.start..body[1].span.end], "return x");
+}
+
+#[test]
+fn test_compound_assign() {
+    let parsed = parse_unspanned(
+        r#"func test()
+    var x = 10
+    x += 1 + 2
+    x -= 3
+    x *= 4
+    x /= 2"#,
+    )
+    .unwrap();
+    let expected = vec![s(StmtKind::FunctionDecl {
+        name: "test".to_string(),
+        args: vec![],
+        arg_types: vec![],
+        return_type: None,
+        body: vec![
+            s(StmtKind::VarDecl {
+                name: "x".to_string(),
+                type_: None,
+                initializer: s(ExprKind::IntLiteral(10)),
+            }),
+            s(StmtKind::Assignment(
+                "x".to_string(),
+                Some(s(BinOp::Add)),
+                s(ExprKind::BinOp(
+                    Box::new(s(ExprKind::IntLiteral(1))),
+                    s(BinOp::Add),
+                    Box::new(s(ExprKind::IntLiteral(2))),
+                )),
+            )),
+            s(StmtKind::Assignment(
+                "x".to_string(),
+                Some(s(BinOp::Sub)),
+                s(ExprKind::IntLiteral(3)),
+            )),
+            s(StmtKind::Assignment(
+                "x".to_string(),
+                Some(s(BinOp::Mul)),
+                s(ExprKind::IntLiteral(4)),
+            )),
+            s(StmtKind::Assignment(
+                "x".to_string(),
+                Some(s(BinOp::Div)),
+                s(ExprKind::IntLiteral(2)),
+            )),
+        ],
+    })];
+
+    assert_eq!(parsed, expected);
+}
+
+#[test]
+fn test_compound_assign_spans() {
+    let src = r#"func f()
+    x += 1
+    x -= 2
+    x *= 3
+    x /= 4"#;
+    let stmts = parse(src).unwrap();
+    let StmtKind::FunctionDecl { body, .. } = &stmts[0].node else {
+        panic!("expected function decl");
+    };
+
+    let expected = [
+        ("x += 1", "+=", "1"),
+        ("x -= 2", "-=", "2"),
+        ("x *= 3", "*=", "3"),
+        ("x /= 4", "/=", "4"),
+    ];
+
+    for (stmt, (stmt_str, op_str, rhs_str)) in body.iter().zip(expected) {
+        assert_eq!(&src[stmt.span.start..stmt.span.end], stmt_str);
+        let StmtKind::Assignment(_, Some(op), rhs) = &stmt.node else {
+            panic!("expected compound assignment");
+        };
+        assert_eq!(&src[op.span.start..op.span.end], op_str);
+        assert_eq!(&src[rhs.span.start..rhs.span.end], rhs_str);
+    }
 }

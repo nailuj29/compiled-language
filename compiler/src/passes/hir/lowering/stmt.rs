@@ -1,4 +1,7 @@
-use parser::ast::{Stmt, StmtKind};
+use parser::{
+    ast::{Expr, ExprKind, Stmt, StmtKind},
+    spans::Spanned,
+};
 
 use crate::{
     CompileError, HIRLowerer,
@@ -26,8 +29,7 @@ impl HIRLowerer {
     /// Lowers a single AST Stmt into an HIRStmt
     pub(super) fn lower_stmt(&mut self, stmt: Stmt) -> Result<HirStmt, CompileError> {
         let res = match stmt.node {
-            StmtKind::Assignment(name, rhs) => {
-                let expr = self.lower_expr(rhs.clone())?;
+            StmtKind::Assignment(name, op, rhs) => {
                 let lhs = match self.find_name(&name) {
                     Some(lhs) => lhs,
                     None => {
@@ -37,25 +39,34 @@ impl HIRLowerer {
                         });
                     }
                 };
-                match lhs {
-                    AssignLhs::Global(GlobalId(gid)) => {
-                        let global_type = self.global_types[gid].clone();
-                        if global_type != expr.type_ {
-                            return Err(CompileError {
-                                location: rhs.span,
-                                message: "Incorrect type".to_string(),
-                            });
-                        }
+                let type_ = match lhs {
+                    AssignLhs::Global(GlobalId(gid)) => self.global_types[gid].clone(),
+                    AssignLhs::Local(LocalId(lid)) => self.locals[lid].type_.clone(),
+                };
+
+                let expr = match op.clone().map(|op| op.node) {
+                    Some(bin_op) => {
+                        let (kind, type_) = self.lower_binop(
+                            op.clone().unwrap().span,
+                            Box::new(Expr {
+                                node: ExprKind::Name(name),
+                                span: stmt.span,
+                            }),
+                            Spanned {
+                                span: op.unwrap().span,
+                                node: bin_op,
+                            },
+                            Box::new(rhs),
+                        )?;
+                        HirExpr { type_, kind }
                     }
-                    AssignLhs::Local(LocalId(lid)) => {
-                        let local_type = self.locals[lid].type_.clone();
-                        if local_type != expr.type_ {
-                            return Err(CompileError {
-                                location: rhs.span,
-                                message: "Incorrect type".to_string(),
-                            });
-                        }
-                    }
+                    None => self.lower_expr(rhs.clone())?,
+                };
+                if expr.type_ != type_ {
+                    return Err(CompileError {
+                        location: stmt.span,
+                        message: "Invalid type for assignment".to_string(),
+                    });
                 }
                 HirStmt::Assign(lhs, expr)
             }
