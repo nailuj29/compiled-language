@@ -80,7 +80,8 @@ impl HIRLowerer {
         id
     }
 
-    fn declare_all(&mut self, program: Vec<Stmt>) -> Result<(), CompileError> {
+    /// Declares all top-level functions in the program, skipping any globals
+    fn declare_functions(&mut self, program: Vec<Stmt>) -> Result<(), CompileError> {
         for decl in program {
             match decl.node {
                 StmtKind::FunctionDecl {
@@ -97,16 +98,53 @@ impl HIRLowerer {
                     };
                     self.next_func_id(name, sig);
                 }
-                StmtKind::VarDecl { name, type_, .. } => {
-                    self.next_global_id(name);
-                    self.global_types
-                        .push(type_.map(|ty| ty.into()).unwrap_or(Type::Void)); // Void indicates the global has not yet recieved a type
-                }
+                StmtKind::VarDecl { .. } => {}
                 _ => unreachable!("Parser won't emit these at the top level"),
             }
         }
 
         Ok(())
+    }
+
+    fn define_globals(&mut self, program: Vec<Stmt>) -> Result<Vec<Global>, CompileError> {
+        let mut globals = vec![];
+        for decl in program {
+            match decl.node {
+                StmtKind::VarDecl {
+                    name,
+                    type_,
+                    initializer,
+                } => {
+                    self.next_global_id(name.clone());
+                    let initializer = self.lower_expr(initializer)?;
+                    let id = self.globals.get(&name).copied().unwrap();
+                    self.global_types.push(
+                        type_
+                            .map(|ty| ty.into())
+                            .unwrap_or(initializer.clone().type_),
+                    );
+
+                    if self.global_types[id.0] != initializer.clone().type_ {
+                        return Err(CompileError {
+                            location: decl.span,
+                            message: "Type mismatch for global".to_string(),
+                        });
+                    }
+
+                    let global = Global {
+                        sym_name: name.to_string(),
+                        id,
+                        type_: initializer.clone().type_,
+                        initializer,
+                    };
+                    globals.push(global);
+                }
+                StmtKind::FunctionDecl { .. } => {}
+                _ => unreachable!("Parser won't emit these at the top level"),
+            }
+        }
+
+        Ok(globals)
     }
 
     /// Lowers a progam into HIR
@@ -115,9 +153,9 @@ impl HIRLowerer {
         mod_name: &str,
         program: Vec<Stmt>,
     ) -> Result<Program, CompileError> {
-        let mut globals = vec![];
         let mut functions = vec![];
-        self.declare_all(program.clone())?;
+        self.declare_functions(program.clone())?;
+        let globals = self.define_globals(program.clone())?;
 
         for decl in program {
             self.scopes = ScopedMap::new();
@@ -164,30 +202,7 @@ impl HIRLowerer {
                         body,
                     });
                 }
-                StmtKind::VarDecl {
-                    name, initializer, ..
-                } => {
-                    let initializer = self.lower_expr(initializer)?;
-                    let id = self.globals.get(&name).copied().unwrap();
-                    if self.global_types[id.0] == Type::Void {
-                        self.global_types[id.0] = initializer.clone().type_;
-                    }
-
-                    if self.global_types[id.0] != initializer.clone().type_ {
-                        return Err(CompileError {
-                            location: decl.span,
-                            message: "Type mismatch for global".to_string(),
-                        });
-                    }
-
-                    let global = Global {
-                        sym_name: name.to_string(),
-                        id,
-                        type_: initializer.clone().type_,
-                        initializer,
-                    };
-                    globals.push(global);
-                }
+                StmtKind::VarDecl { .. } => {}
                 _ => unreachable!("Parser won't emit these at the top level"),
             }
         }

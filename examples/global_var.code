@@ -1,4 +1,4 @@
-var global: int = 0
+var global = 0
 
 func setGlobal(val: int)
     global = val
