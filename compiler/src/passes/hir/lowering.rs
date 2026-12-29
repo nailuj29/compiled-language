@@ -6,6 +6,8 @@ use crate::{CompileError, passes::hir::types::*, scoping::ScopedMap};
 
 mod expr;
 mod stmt;
+#[cfg(test)]
+mod test;
 
 /// A struct of the required data to lower a program from an AST to HIR.
 pub struct HIRLowerer {
@@ -200,76 +202,5 @@ impl HIRLowerer {
         } else {
             self.globals.get(name).copied().map(AssignLhs::Global)
         }
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use parser::{
-        ast::{ExprKind, StmtKind},
-        spans::{Span, Spanned},
-    };
-
-    use crate::passes::hir::lowering::HIRLowerer;
-
-    fn s<T>(node: T) -> Spanned<T> {
-        Spanned {
-            node,
-            span: Span::DUMMY,
-        }
-    }
-
-    #[test]
-    fn non_declared_names_fail() {
-        let expr = s(ExprKind::Name("a".to_string()));
-        let mut tlowerer = HIRLowerer::new();
-        assert!(tlowerer.lower_expr(expr).is_err());
-    }
-
-    #[test]
-    fn if_must_have_boolean() {
-        let stmt = s(StmtKind::If {
-            cond: s(ExprKind::IntLiteral(0)),
-            then: vec![], // Bodies don't matter here; we only care about the condition
-            else_: vec![],
-        });
-
-        let mut lowerer = HIRLowerer::new();
-        assert!(lowerer.lower_stmt(stmt).is_err());
-    }
-
-    #[test]
-    fn while_must_have_boolean() {
-        let stmt = s(StmtKind::While {
-            cond: s(ExprKind::IntLiteral(0)),
-            body: vec![], // Bodies don't matter here; we only care about the condition
-        });
-
-        let mut lowerer = HIRLowerer::new();
-        assert!(lowerer.lower_stmt(stmt).is_err());
-    }
-
-    #[test]
-    fn var_must_have_correct_type() {
-        let stmt = s(StmtKind::VarDecl {
-            name: "test".to_string(),
-            type_: Some("bool".to_string()),
-            initializer: s(ExprKind::IntLiteral(0)),
-        });
-        let mut lowerer = HIRLowerer::new();
-        assert!(lowerer.lower_stmt(stmt).is_err());
-    }
-
-    #[test]
-    fn function_must_have_correct_params() {
-        let program = parser::parse(
-            r#"func test(a: int, b: int) -> int
-            return a + b
-func test2()
-    return test()"#,
-        )
-        .unwrap();
-        let mut lowerer = HIRLowerer::new();
-        assert!(lowerer.lower_program("main", program).is_err());
     }
 }
