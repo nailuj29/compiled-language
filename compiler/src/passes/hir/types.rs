@@ -166,6 +166,18 @@ impl From<&str> for Type {
     }
 }
 
+impl From<String> for Type {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
+impl From<&String> for Type {
+    fn from(value: &String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 impl Into<Option<ir::Type>> for Type {
     fn into(self) -> Option<ir::Type> {
         match self {

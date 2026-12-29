@@ -1,10 +1,10 @@
 use crate::spans::Spanned;
 
-pub type Expr<'src> = Spanned<ExprKind<'src>>;
+pub type Expr = Spanned<ExprKind>;
 
 /// An AST node representing a single parsed expression.
 #[derive(PartialEq, Debug, Clone)]
-pub enum ExprKind<'src> {
+pub enum ExprKind {
     /// An integer literal.
     IntLiteral(i64),
     /// A float literal.
@@ -12,16 +12,16 @@ pub enum ExprKind<'src> {
     /// A Boolean literal.
     BoolLiteral(bool),
     /// A string literal.
-    StringLiteral(&'src str),
+    StringLiteral(String),
     /// An arbitrary binary expression.
     /// Can contain any binary operator, validity will be checked by the type checker.
-    BinOp(Box<Expr<'src>>, Spanned<BinOp>, Box<Expr<'src>>),
+    BinOp(Box<Expr>, Spanned<BinOp>, Box<Expr>),
     /// An arbitrary unary expression.
-    UnOp(Spanned<UnOp>, Box<Expr<'src>>),
+    UnOp(Spanned<UnOp>, Box<Expr>),
     /// A variable usage.
-    Name(&'src str),
+    Name(String),
     /// A function call.
-    Call(Box<Expr<'src>>, Vec<Expr<'src>>),
+    Call(Box<Expr>, Vec<Expr>),
 }
 
 /// An arbitrary unary operation.
@@ -60,42 +60,39 @@ pub enum BinOp {
     Or,
 }
 
-pub type Stmt<'src> = Spanned<StmtKind<'src>>;
+pub type Stmt = Spanned<StmtKind>;
 
 /// An AST node representing a single parsed statement or declaration.
 /// TODO: potentially separate statements and declarations?
 #[derive(PartialEq, Debug, Clone)]
-pub enum StmtKind<'src> {
+pub enum StmtKind {
     /// A statement containing a single expression
-    Expr(Expr<'src>),
+    Expr(Expr),
     /// A function declaration
     FunctionDecl {
-        name: &'src str,
-        return_type: Option<&'src str>,
-        args: Vec<&'src str>,
-        arg_types: Vec<&'src str>,
-        body: Vec<Stmt<'src>>,
+        name: String,
+        return_type: Option<String>,
+        args: Vec<String>,
+        arg_types: Vec<String>,
+        body: Vec<Stmt>,
     },
     VarDecl {
-        name: &'src str,
-        type_: Option<&'src str>,
-        initializer: Expr<'src>,
+        name: String,
+        type_: Option<String>,
+        initializer: Expr,
     },
     /// A statement to return an optional expression from a function
-    Return(Option<Expr<'src>>),
+    Return(Option<Expr>),
     /// A conditional statement
     If {
-        cond: Expr<'src>,
-        then: Vec<Stmt<'src>>,
-        else_: Vec<Stmt<'src>>,
+        cond: Expr,
+        then: Vec<Stmt>,
+        else_: Vec<Stmt>,
     },
     /// A while loop
-    While {
-        cond: Expr<'src>,
-        body: Vec<Stmt<'src>>,
-    },
+    While { cond: Expr, body: Vec<Stmt> },
     /// A variable assignment
-    Assignment(&'src str, Expr<'src>),
+    Assignment(String, Expr),
     /// Exits out of a loop
     Break,
     /// Jumps to the next iteration of a loop

@@ -7,7 +7,7 @@ fn s<T>(node: T) -> Spanned<T> {
     }
 }
 
-fn strip_expr_spans(expr: Expr<'_>) -> Expr<'_> {
+fn strip_expr_spans(expr: Expr) -> Expr {
     let node = match expr.node {
         ExprKind::BinOp(lhs, op, rhs) => ExprKind::BinOp(
             Box::new(strip_expr_spans(*lhs)),
@@ -24,7 +24,7 @@ fn strip_expr_spans(expr: Expr<'_>) -> Expr<'_> {
     s(node)
 }
 
-fn strip_stmt_spans(stmt: Stmt<'_>) -> Stmt<'_> {
+fn strip_stmt_spans(stmt: Stmt) -> Stmt {
     let node = match stmt.node {
         StmtKind::Expr(expr) => StmtKind::Expr(strip_expr_spans(expr)),
         StmtKind::FunctionDecl {
@@ -66,17 +66,17 @@ fn strip_stmt_spans(stmt: Stmt<'_>) -> Stmt<'_> {
     s(node)
 }
 
-fn parse_src_expr(source: &str) -> Result<Expr<'_>, Error<Rule>> {
+fn parse_src_expr(source: &str) -> Result<Expr, Error<Rule>> {
     let mut pairs = LanguageParser::parse(Rule::expr, source)?;
 
     Ok(parse_expr(pairs.next().unwrap().into_inner()))
 }
 
-fn parse_src_expr_unspanned(source: &str) -> Result<Expr<'_>, Error<Rule>> {
+fn parse_src_expr_unspanned(source: &str) -> Result<Expr, Error<Rule>> {
     parse_src_expr(source).map(strip_expr_spans)
 }
 
-fn parse_unspanned(source: &str) -> Result<Vec<Stmt<'_>>, Error<Rule>> {
+fn parse_unspanned(source: &str) -> Result<Vec<Stmt>, Error<Rule>> {
     Ok(parse(source)?.into_iter().map(strip_stmt_spans).collect())
 }
 
@@ -115,7 +115,7 @@ fn test_expr_floats() {
 #[test]
 fn test_expr_string() {
     let parsed = parse_src_expr_unspanned("\"Hello, world!\"").unwrap();
-    let expected = s(ExprKind::StringLiteral("Hello, world!"));
+    let expected = s(ExprKind::StringLiteral("Hello, world!".to_string()));
 
     assert_eq!(parsed, expected);
 }
@@ -148,12 +148,12 @@ fn test_expr_parens() {
 fn test_expr_names() {
     let parsed = parse_src_expr_unspanned("a + b * c").unwrap();
     let expected = s(ExprKind::BinOp(
-        Box::new(s(ExprKind::Name("a"))),
+        Box::new(s(ExprKind::Name("a".to_string()))),
         s(BinOp::Add),
         Box::new(s(ExprKind::BinOp(
-            Box::new(s(ExprKind::Name("b"))),
+            Box::new(s(ExprKind::Name("b".to_string()))),
             s(BinOp::Mul),
-            Box::new(s(ExprKind::Name("c"))),
+            Box::new(s(ExprKind::Name("c".to_string()))),
         ))),
     ));
 
@@ -206,7 +206,7 @@ fn test_expr_not() {
 fn test_expr_call() {
     let parsed = parse_src_expr_unspanned("add(2, 2 + 2)").unwrap();
     let expected = s(ExprKind::Call(
-        Box::new(s(ExprKind::Name("add"))),
+        Box::new(s(ExprKind::Name("add".to_string()))),
         vec![
             s(ExprKind::IntLiteral(2)),
             s(ExprKind::BinOp(
@@ -229,9 +229,9 @@ fn test_func_decl() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "test",
-        args: vec!["a", "b"],
-        arg_types: vec!["int", "int"],
+        name: "test".to_string(),
+        args: vec!["a".to_string(), "b".to_string()],
+        arg_types: vec!["int".to_string(), "int".to_string()],
         return_type: None,
         body: vec![
             s(StmtKind::Expr(s(ExprKind::BinOp(
@@ -258,13 +258,13 @@ fn test_var_decl() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "test",
+        name: "test".to_string(),
         args: vec![],
         arg_types: vec![],
         return_type: None,
         body: vec![s(StmtKind::VarDecl {
-            name: "four",
-            type_: Some("int"),
+            name: "four".to_string(),
+            type_: Some("int".to_string()),
             initializer: s(ExprKind::BinOp(
                 Box::new(s(ExprKind::IntLiteral(2))),
                 s(BinOp::Add),
@@ -284,7 +284,7 @@ fn test_empty_return() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "test",
+        name: "test".to_string(),
         args: vec![],
         arg_types: vec![],
         return_type: None,
@@ -303,14 +303,14 @@ fn test_var_assign() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "test",
+        name: "test".to_string(),
         args: vec![],
         arg_types: vec![],
         return_type: None,
         body: vec![
             s(StmtKind::VarDecl {
-                name: "four",
-                type_: Some("int"),
+                name: "four".to_string(),
+                type_: Some("int".to_string()),
                 initializer: s(ExprKind::BinOp(
                     Box::new(s(ExprKind::IntLiteral(2))),
                     s(BinOp::Add),
@@ -318,7 +318,7 @@ fn test_var_assign() {
                 )),
             }),
             s(StmtKind::Assignment(
-                "four",
+                "four".to_string(),
                 s(ExprKind::BinOp(
                     Box::new(s(ExprKind::IntLiteral(2))),
                     s(BinOp::Mul),
@@ -343,10 +343,10 @@ func test2(a: int, b: int, c: int) -> int
     .unwrap();
     let expected = vec![
         s(StmtKind::FunctionDecl {
-            name: "test",
+            name: "test".to_string(),
             return_type: None,
-            args: vec!["a", "b"],
-            arg_types: vec!["int", "int"],
+            args: vec!["a".to_string(), "b".to_string()],
+            arg_types: vec!["int".to_string(), "int".to_string()],
             body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
                 Box::new(s(ExprKind::IntLiteral(2))),
                 s(BinOp::Add),
@@ -354,10 +354,10 @@ func test2(a: int, b: int, c: int) -> int
             ))))],
         }),
         s(StmtKind::FunctionDecl {
-            name: "test2",
-            return_type: Some("int"),
-            args: vec!["a", "b", "c"],
-            arg_types: vec!["int", "int", "int"],
+            name: "test2".to_string(),
+            return_type: Some("int".to_string()),
+            args: vec!["a".to_string(), "b".to_string(), "c".to_string()],
+            arg_types: vec!["int".to_string(), "int".to_string(), "int".to_string()],
             body: vec![s(StmtKind::Expr(s(ExprKind::BinOp(
                 Box::new(s(ExprKind::IntLiteral(4))),
                 s(BinOp::Add),
@@ -377,14 +377,14 @@ fn test_return_stmt() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "add",
-        return_type: Some("int"),
-        args: vec!["a", "b"],
-        arg_types: vec!["int", "int"],
+        name: "add".to_string(),
+        return_type: Some("int".to_string()),
+        args: vec!["a".to_string(), "b".to_string()],
+        arg_types: vec!["int".to_string(), "int".to_string()],
         body: vec![s(StmtKind::Return(Some(s(ExprKind::BinOp(
-            Box::new(s(ExprKind::Name("a"))),
+            Box::new(s(ExprKind::Name("a".to_string()))),
             s(BinOp::Add),
-            Box::new(s(ExprKind::Name("b"))),
+            Box::new(s(ExprKind::Name("b".to_string()))),
         )))))],
     })];
 
@@ -402,18 +402,22 @@ fn test_if_stmt() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "max",
-        return_type: Some("int"),
-        args: vec!["a", "b"],
-        arg_types: vec!["int", "int"],
+        name: "max".to_string(),
+        return_type: Some("int".to_string()),
+        args: vec!["a".to_string(), "b".to_string()],
+        arg_types: vec!["int".to_string(), "int".to_string()],
         body: vec![s(StmtKind::If {
             cond: s(ExprKind::BinOp(
-                Box::new(s(ExprKind::Name("a"))),
+                Box::new(s(ExprKind::Name("a".to_string()))),
                 s(BinOp::Gt),
-                Box::new(s(ExprKind::Name("b"))),
+                Box::new(s(ExprKind::Name("b".to_string()))),
             )),
-            then: vec![s(StmtKind::Return(Some(s(ExprKind::Name("a")))))],
-            else_: vec![s(StmtKind::Return(Some(s(ExprKind::Name("b")))))],
+            then: vec![s(StmtKind::Return(Some(s(ExprKind::Name(
+                "a".to_string(),
+            )))))],
+            else_: vec![s(StmtKind::Return(Some(s(ExprKind::Name(
+                "b".to_string(),
+            )))))],
         })],
     })];
 
@@ -430,26 +434,26 @@ fn test_while_loop() {
     )
     .unwrap();
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "loop",
+        name: "loop".to_string(),
         return_type: None,
         args: vec![],
         arg_types: vec![],
         body: vec![
             s(StmtKind::VarDecl {
-                name: "count",
+                name: "count".to_string(),
                 type_: None,
                 initializer: s(ExprKind::IntLiteral(0)),
             }),
             s(StmtKind::While {
                 cond: s(ExprKind::BinOp(
-                    Box::new(s(ExprKind::Name("count"))),
+                    Box::new(s(ExprKind::Name("count".to_string()))),
                     s(BinOp::Lt),
                     Box::new(s(ExprKind::IntLiteral(10))),
                 )),
                 body: vec![s(StmtKind::Assignment(
-                    "count",
+                    "count".to_string(),
                     s(ExprKind::BinOp(
-                        Box::new(s(ExprKind::Name("count"))),
+                        Box::new(s(ExprKind::Name("count".to_string()))),
                         s(BinOp::Add),
                         Box::new(s(ExprKind::IntLiteral(1))),
                     )),
@@ -480,25 +484,25 @@ func test(a: int) -> int # func header comment
     .unwrap();
 
     let expected = vec![s(StmtKind::FunctionDecl {
-        name: "test",
-        return_type: Some("int"),
-        args: vec!["a"],
-        arg_types: vec!["int"],
+        name: "test".to_string(),
+        return_type: Some("int".to_string()),
+        args: vec!["a".to_string()],
+        arg_types: vec!["int".to_string()],
         body: vec![
             s(StmtKind::VarDecl {
-                name: "s",
+                name: "s".to_string(),
                 type_: None,
-                initializer: s(ExprKind::StringLiteral("not # a comment")),
+                initializer: s(ExprKind::StringLiteral("not # a comment".to_string())),
             }),
             s(StmtKind::While {
                 cond: s(ExprKind::BinOp(
-                    Box::new(s(ExprKind::Name("a"))),
+                    Box::new(s(ExprKind::Name("a".to_string()))),
                     s(BinOp::Gt),
                     Box::new(s(ExprKind::IntLiteral(0))),
                 )),
                 body: vec![s(StmtKind::If {
                     cond: s(ExprKind::BinOp(
-                        Box::new(s(ExprKind::Name("a"))),
+                        Box::new(s(ExprKind::Name("a".to_string()))),
                         s(BinOp::Eq),
                         Box::new(s(ExprKind::IntLiteral(1))),
                     )),
@@ -506,7 +510,7 @@ func test(a: int) -> int # func header comment
                     else_: vec![s(StmtKind::Continue)],
                 })],
             }),
-            s(StmtKind::Return(Some(s(ExprKind::Name("a"))))),
+            s(StmtKind::Return(Some(s(ExprKind::Name("a".to_string()))))),
         ],
     })];
 

@@ -28,7 +28,7 @@ impl HIRLowerer {
         let res = match stmt.node {
             StmtKind::Assignment(name, rhs) => {
                 let expr = self.lower_expr(rhs.clone())?;
-                let lhs = self.find_name(name).unwrap();
+                let lhs = self.find_name(&name).unwrap();
                 match lhs {
                     AssignLhs::Global(GlobalId(gid)) => {
                         let global_type = self.global_types[gid].clone();
@@ -92,12 +92,12 @@ impl HIRLowerer {
                 })
             }
             StmtKind::Return(expr) => {
-                let lowered_expr = expr.map(|x| self.lower_expr(x)).transpose()?;
+                let lowered_expr = expr.clone().map(|x| self.lower_expr(x)).transpose()?;
 
                 if lowered_expr.clone().map(|e| e.type_).unwrap_or(Type::Void) != self.active_return
                 {
                     return Err(CompileError {
-                        location: expr.span,
+                        location: expr.map(|e| e.span).unwrap_or(stmt.span),
                         message: "Incorrect return type".to_string(),
                     });
                 }

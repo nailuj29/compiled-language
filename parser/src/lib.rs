@@ -64,11 +64,11 @@ fn parse_expr(pairs: Pairs<Rule>) -> Expr {
                 Rule::expr => parse_expr(primary.into_inner()),
                 Rule::name => Expr {
                     span,
-                    node: ExprKind::Name(primary.as_str()),
+                    node: ExprKind::Name(primary.as_str().to_string()),
                 },
                 Rule::string_literal => Expr {
                     span,
-                    node: ExprKind::StringLiteral(primary.as_str().trim_matches('"')),
+                    node: ExprKind::StringLiteral(primary.as_str().trim_matches('"').to_string()),
                 },
                 rule => unreachable!("Expr::parse expected atom, found {:?}", rule),
             }
@@ -176,13 +176,13 @@ fn parse_while_loop(mut pairs: Pairs<Rule>) -> StmtKind {
 
 /// Parses a variable declaration, returning a [StmtKind::VarDecl]
 fn parse_var_decl(mut pairs: Pairs<Rule>) -> StmtKind {
-    let name = pairs.next().unwrap().as_str();
+    let name = pairs.next().unwrap().as_str().to_string();
 
     let type_or_init = pairs.next().unwrap();
 
     let (type_, initializer) = if type_or_init.as_rule() == Rule::r#type {
         (
-            Some(type_or_init.as_str()),
+            Some(type_or_init.as_str().to_string()),
             parse_expr(pairs.next().unwrap().into_inner()),
         )
     } else {
@@ -206,7 +206,7 @@ fn parse_return_value(pairs: Pairs<Rule>) -> Option<Expr> {
 }
 
 fn parse_assign_stmt(mut pairs: Pairs<Rule>) -> StmtKind {
-    let name = pairs.next().unwrap().as_str();
+    let name = pairs.next().unwrap().as_str().to_string();
     let rhs = parse_expr(pairs.next().unwrap().into_inner());
 
     StmtKind::Assignment(name, rhs)
@@ -234,20 +234,23 @@ fn parse_stmt(pair: Pair<Rule>) -> Stmt {
 /// Parses a single function declaration, taking a [pest::iterator::Pairs] extracted by [parse_decl] as an argument.
 /// The containing [pest::iterators::Pair] of this argument must have [Rule::func_decl] as its rule, or this function will panic.
 fn parse_func_decl(mut pairs: Pairs<Rule>) -> StmtKind {
-    let name = pairs.next().unwrap().as_str();
+    let name = pairs.next().unwrap().as_str().to_string();
 
     let args_parsed = pairs.next().unwrap();
     let mut args = vec![];
     let mut arg_types = vec![];
     for (arg, arg_type) in args_parsed.into_inner().tuples() {
-        args.push(arg.as_str());
-        arg_types.push(arg_type.as_str());
+        args.push(arg.as_str().to_string());
+        arg_types.push(arg_type.as_str().to_string());
     }
 
     let parsed_ret_type = pairs.next().unwrap();
 
     let (body_parsed, return_type) = if parsed_ret_type.as_rule() == Rule::r#type {
-        (pairs.next().unwrap(), Some(parsed_ret_type.as_str()))
+        (
+            pairs.next().unwrap(),
+            Some(parsed_ret_type.as_str().to_string()),
+        )
     } else {
         (parsed_ret_type, None)
     };
@@ -276,7 +279,7 @@ fn parse_decl(pair: Pair<Rule>) -> StmtKind {
 
 /// Parses an entire program, returning either a vector of statements (top-level declarations)
 /// or a [pest::error::Error] with information about the parsing error.
-pub fn parse<'src>(source: &'src str) -> Result<Vec<Stmt<'src>>, Error<Rule>> {
+pub fn parse(source: &str) -> Result<Vec<Stmt>, Error<Rule>> {
     let pairs = LanguageParser::parse(Rule::program, source)?;
 
     let mut result = vec![];

@@ -44,24 +44,23 @@ impl HIRLowerer {
     }
 
     /// Gets the next global ID and declares it in the globals map.
-    fn next_global_id(&mut self, name: &str) -> GlobalId {
+    fn next_global_id(&mut self, name: String) -> GlobalId {
         let id = GlobalId(self.global_types.len());
 
-        self.globals.insert(name.to_string(), id);
+        self.globals.insert(name, id);
 
         id
     }
 
     /// Gets the next global ID and declares it in the functions map.
-    fn next_func_id(&mut self, name: &str, sig: FuncSig) -> FuncId {
+    fn next_func_id(&mut self, name: String, sig: FuncSig) -> FuncId {
         let id = FuncId(self.function_sigs.len());
 
-        if self.functions.contains_key(name) {
-            let id_vec = self.functions.get_mut(name).unwrap();
+        if self.functions.contains_key(&name) {
+            let id_vec = self.functions.get_mut(&name).unwrap();
             id_vec.push((sig.clone(), id));
         } else {
-            self.functions
-                .insert(name.to_string(), vec![(sig.clone(), id)]);
+            self.functions.insert(name, vec![(sig.clone(), id)]);
         }
 
         self.function_sigs.push(sig);
@@ -70,7 +69,7 @@ impl HIRLowerer {
     }
 
     /// Gets the next local ID and declares it in the locals vector and the scoped map.
-    fn next_local_id(&mut self, name: &str, type_: Type) -> LocalId {
+    fn next_local_id(&mut self, name: String, type_: Type) -> LocalId {
         let id = LocalId(self.locals.len());
 
         self.scopes.declare_value(name.to_string(), id);
@@ -88,7 +87,7 @@ impl HIRLowerer {
                     arg_types,
                     ..
                 } => {
-                    let param_types = arg_types.iter().map(|&ty| ty.into()).collect();
+                    let param_types = arg_types.iter().map(|ty| ty.into()).collect();
                     let return_type = return_type.map(|ty| ty.into());
                     let sig = FuncSig {
                         param_types,
@@ -129,19 +128,22 @@ impl HIRLowerer {
                     arg_types,
                     body,
                 } => {
-                    self.active_return = return_type.map(|ty| ty.into()).unwrap_or(Type::Void);
-                    for (arg, type_) in args.iter().zip(arg_types.clone()) {
-                        self.next_local_id(arg, type_.into());
+                    self.active_return = return_type
+                        .clone()
+                        .map(|ty| ty.into())
+                        .unwrap_or(Type::Void);
+                    for (arg, type_) in args.clone().iter().zip(arg_types.clone()) {
+                        self.next_local_id(arg.clone(), type_.into());
                     }
                     let body = self.lower_block(body)?;
                     let sig = FuncSig {
-                        param_types: arg_types.iter().map(|&ty| ty.into()).collect(),
-                        return_type: return_type.map(|ty| ty.into()),
+                        param_types: arg_types.iter().map(|ty| ty.into()).collect(),
+                        return_type: return_type.clone().map(|ty| ty.into()),
                     };
                     functions.push(Function {
                         id: self
                             .functions
-                            .get(name)
+                            .get(&name)
                             .unwrap()
                             .iter()
                             .filter(|(s, _)| *s == sig)
@@ -151,7 +153,7 @@ impl HIRLowerer {
                         name: if name == "main" {
                             "__entry".to_string()
                         } else {
-                            self.mangle(mod_name, name, sig)
+                            self.mangle(mod_name, &name, sig)
                         },
                         params: args.iter().enumerate().map(|(i, _)| LocalId(i)).collect(),
                         return_type: return_type.map_or(Type::Void, |ty| ty.into()),
@@ -165,7 +167,7 @@ impl HIRLowerer {
                     let initializer = self.lower_expr(initializer)?;
                     let global = Global {
                         sym_name: name.to_string(),
-                        id: self.globals.get(name).copied().unwrap(),
+                        id: self.globals.get(&name).copied().unwrap(),
                         type_: initializer.clone().type_,
                         initializer,
                     };
@@ -206,7 +208,7 @@ mod test {
 
     #[test]
     fn non_declared_names_fail() {
-        let expr = s(ExprKind::Name("a"));
+        let expr = s(ExprKind::Name("a".to_string()));
         let mut tlowerer = HIRLowerer::new();
         assert!(tlowerer.lower_expr(expr).is_err());
     }
@@ -237,8 +239,8 @@ mod test {
     #[test]
     fn var_must_have_correct_type() {
         let stmt = s(StmtKind::VarDecl {
-            name: "test",
-            type_: Some("bool"),
+            name: "test".to_string(),
+            type_: Some("bool".to_string()),
             initializer: s(ExprKind::IntLiteral(0)),
         });
         let mut lowerer = HIRLowerer::new();

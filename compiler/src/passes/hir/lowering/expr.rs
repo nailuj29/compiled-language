@@ -4,7 +4,7 @@ use cranelift::codegen::{
 };
 use parser::{
     ast::{self, Expr, ExprKind},
-    spans::Span,
+    spans::{Span, Spanned},
 };
 
 use crate::{
@@ -23,7 +23,7 @@ impl HIRLowerer {
     /// Lowers a single AST Expr into an HirExpr.
     pub(super) fn lower_expr(&mut self, expr: Expr) -> Result<HirExpr, CompileError> {
         let (kind, type_) = match expr.node {
-            ExprKind::Name(name) => match self.find_name(name) {
+            ExprKind::Name(name) => match self.find_name(&name) {
                 Some(AssignLhs::Local(lid)) => {
                     (HirExprKind::Local(lid), self.locals[lid.0].type_.clone())
                 }
@@ -45,7 +45,7 @@ impl HIRLowerer {
             }
             ExprKind::UnOp(op, rhs) => self.lower_unop(expr.span, op, rhs)?,
             ExprKind::BinOp(lhs, op, rhs) => self.lower_binop(expr.span, lhs, op, rhs)?,
-            ExprKind::Call(callee, args) => self.lower_call(callee, args)?,
+            ExprKind::Call(callee, args) => self.lower_call(*callee, args)?,
         };
 
         Ok(HirExpr { type_, kind })
@@ -53,8 +53,8 @@ impl HIRLowerer {
 
     fn lower_call(
         &mut self,
-        callee: Box<parser::spans::Spanned<ExprKind<'_>>>,
-        args: Vec<parser::spans::Spanned<ExprKind<'_>>>,
+        callee: Expr,
+        args: Vec<Expr>,
     ) -> Result<(HirExprKind, Type), CompileError> {
         let mut lowered_args = vec![];
         let mut arg_types = vec![];
@@ -68,7 +68,7 @@ impl HIRLowerer {
             return_type: None,
         };
         let (sig, func_id) = if let ExprKind::Name(name) = callee.node {
-            if let Some(func_list) = self.functions.get(name) {
+            if let Some(func_list) = self.functions.get(&name) {
                 if let Some(best) = func_list
                     .iter()
                     .max_by_key(|func| func.0.param_similarity(expected_sig.clone()))
@@ -88,7 +88,7 @@ impl HIRLowerer {
                     });
                 }
             } else {
-                let bif_descs = match BIFS.get(name) {
+                let bif_descs = match BIFS.get(&name) {
                     Some(descs) => descs,
                     None => {
                         return Err(CompileError {
@@ -156,8 +156,8 @@ impl HIRLowerer {
     fn lower_unop(
         &mut self,
         span: Span,
-        op: parser::spans::Spanned<ast::UnOp>,
-        rhs: Box<parser::spans::Spanned<ExprKind<'_>>>,
+        op: Spanned<ast::UnOp>,
+        rhs: Box<Expr>,
     ) -> Result<(HirExprKind, Type), CompileError> {
         let rhs = self.lower_expr(*rhs.clone())?;
         Ok(match op.node {
@@ -198,9 +198,9 @@ impl HIRLowerer {
     fn lower_binop(
         &mut self,
         span: Span,
-        lhs: Box<parser::spans::Spanned<ExprKind<'_>>>,
-        op: parser::spans::Spanned<ast::BinOp>,
-        rhs: Box<parser::spans::Spanned<ExprKind<'_>>>,
+        lhs: Box<Expr>,
+        op: Spanned<ast::BinOp>,
+        rhs: Box<Expr>,
     ) -> Result<(HirExprKind, Type), CompileError> {
         let mut lhs = self.lower_expr(*lhs)?;
         let mut rhs = self.lower_expr(*rhs)?;
