@@ -224,29 +224,49 @@ impl HIRLowerer {
                     ));
                 } else if lhs.type_ == Type::Int {
                     BinOp::IntAdd
-                } else {
+                } else if lhs.type_ == Type::Float {
                     BinOp::FloatAdd
+                } else {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Addition only works on numbers and strings".to_string(),
+                    });
                 }
             }
             ast::BinOp::Sub => {
                 if lhs.type_ == Type::Int {
                     BinOp::IntSub
-                } else {
+                } else if lhs.type_ == Type::Float {
                     BinOp::FloatSub
+                } else {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Subtraction only works on numbers".to_string(),
+                    });
                 }
             }
             ast::BinOp::Mul => {
                 if lhs.type_ == Type::Int {
                     BinOp::IntMul
-                } else {
+                } else if lhs.type_ == Type::Float {
                     BinOp::FloatMul
+                } else {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Multiplication only works on numbers".to_string(),
+                    });
                 }
             }
             ast::BinOp::Div => {
                 if lhs.type_ == Type::Int {
                     BinOp::IntSDiv
-                } else {
+                } else if lhs.type_ == Type::Float {
                     BinOp::FloatDiv
+                } else {
+                    return Err(CompileError {
+                        location: op.span,
+                        message: "Division only works on numbers".to_string(),
+                    });
                 }
             }
             ast::BinOp::Eq => {
@@ -264,10 +284,10 @@ impl HIRLowerer {
                         Type::Bool,
                     ));
                 }
-                (if lhs.type_ == Type::Int {
-                    BinOp::IntCompare
-                } else {
+                (if lhs.type_ == Type::Float {
                     BinOp::FloatCompare
+                } else {
+                    BinOp::IntCompare
                 })(CompKind::Eq)
             }
             ast::BinOp::Ne => {
@@ -286,31 +306,51 @@ impl HIRLowerer {
                     };
                     return Ok((HirExprKind::Unary(UnOp::BoolNot, Box::new(eq)), Type::Bool));
                 }
-                (if lhs.type_ == Type::Int {
-                    BinOp::IntCompare
-                } else {
+                (if lhs.type_ == Type::Float {
                     BinOp::FloatCompare
+                } else {
+                    BinOp::IntCompare
                 })(CompKind::Ne)
             }
             ast::BinOp::Le => (if lhs.type_ == Type::Int {
                 BinOp::IntCompare
-            } else {
+            } else if lhs.type_ == Type::Float {
                 BinOp::FloatCompare
+            } else {
+                return Err(CompileError {
+                    location: op.span,
+                    message: "Comparisons only work on numbers".to_string(),
+                });
             })(CompKind::Le),
             ast::BinOp::Lt => (if lhs.type_ == Type::Int {
                 BinOp::IntCompare
-            } else {
+            } else if lhs.type_ == Type::Float {
                 BinOp::FloatCompare
+            } else {
+                return Err(CompileError {
+                    location: op.span,
+                    message: "Comparisons only work on numbers".to_string(),
+                });
             })(CompKind::Lt),
             ast::BinOp::Ge => (if lhs.type_ == Type::Int {
                 BinOp::IntCompare
-            } else {
+            } else if lhs.type_ == Type::Float {
                 BinOp::FloatCompare
+            } else {
+                return Err(CompileError {
+                    location: op.span,
+                    message: "Comparisons only work on numbers".to_string(),
+                });
             })(CompKind::Ge),
             ast::BinOp::Gt => (if lhs.type_ == Type::Int {
                 BinOp::IntCompare
-            } else {
+            } else if lhs.type_ == Type::Float {
                 BinOp::FloatCompare
+            } else {
+                return Err(CompileError {
+                    location: op.span,
+                    message: "Comparisons only work on numbers".to_string(),
+                });
             })(CompKind::Gt),
             ast::BinOp::And => {
                 if lhs.type_ != Type::Bool {
