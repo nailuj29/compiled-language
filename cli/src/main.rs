@@ -95,7 +95,7 @@ fn build_file(file: PathBuf, rt_path: String) -> String {
                     "-static",
                     obj,
                     &format!("{rt_path}/init.o"),
-                    "-lrt",
+                    "-lgaggle",
                     &format!("-L{rt_path}/lib"),
                     "-o",
                     real_name,

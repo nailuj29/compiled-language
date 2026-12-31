@@ -8,8 +8,8 @@ runtime:
 
 # Runs an example using the CLI's `run` command
 example name *args: runtime
-    cargo run -- run examples/{{name}}.code {{args}}
+    cargo run -- run examples/{{name}}.ggl {{args}}
 
 # Builds an example using the CLI's `build` command
 build_example name *args: runtime
-    cargo run -- build examples/{{name}}.code {{args}}
+    cargo run -- build examples/{{name}}.ggl {{args}}
